@@ -1,0 +1,240 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WoclawConfig",
+  "description": "Woclaw 全局配置。将合并后的 JSON 保存为 ~/.woclaw/woclaw.json。CLI 会与环境变量、默认值深度合并后按此结构校验。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "agent": {
+      "type": "object",
+      "description": "旧版单一路径：仅 model。若存在 agents，可省略；仅 agent.model 时会自动迁移为 agents.default。",
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string",
+          "description": "默认模型 ID（OpenAI/兼容端上的模型名）。",
+          "default": "gpt-4o"
+        }
+      }
+    },
+    "agents": {
+      "type": "object",
+      "description": "按角色名配置模型与可选的 provider id。gateway 使用 agents.master（若缺省则回退到 agents.default）。可自定义任意角色名供后续功能使用。",
+      "additionalProperties": {
+        "$ref": "#/definitions/agentRole"
+      },
+      "default": {
+        "master": { "model": "gpt-4o" },
+        "default": { "model": "gpt-4o" }
+      }
+    },
+    "providers": {
+      "type": "array",
+      "description": "API 端点列表。resolveProviderById 解析失败或未指定 provider 时使用第一项。",
+      "items": { "$ref": "#/definitions/provider" },
+      "default": []
+    },
+    "gateway": {
+      "type": "object",
+      "description": "HTTP + WebSocket 网关监听与日志选项。",
+      "additionalProperties": false,
+      "properties": {
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "监听端口。",
+          "default": 10045
+        },
+        "bind": {
+          "type": "string",
+          "enum": ["loopback", "all"],
+          "description": "loopback 仅本机（127.0.0.1）；all 绑定 0.0.0.0。",
+          "default": "loopback"
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "是否输出详细日志。",
+          "default": false
+        }
+      }
+    },
+    "channels": {
+      "type": "object",
+      "description": "交互渠道：webchat（HTTP/WebSocket）、telegram（Bot）等。未配置时与仅启用 webchat 等价。",
+      "additionalProperties": false,
+      "properties": {
+        "webchat": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "是否提供 / 与 /ws（WebChat）。",
+              "default": true
+            }
+          }
+        },
+        "telegram": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "是否启动 Telegram Bot（长轮询）。",
+              "default": false
+            },
+            "botToken": {
+              "type": "string",
+              "minLength": 1,
+              "description": "BotFather 提供的 token；推荐使用 \"env:变量名\"。启用 telegram 时必填。"
+            },
+            "allowedUserIds": {
+              "type": "array",
+              "description": "非空时仅允许列表内 Telegram user id 发消息（与 allowedChatIds 同时为真时须同时满足）。",
+              "items": { "type": "number" },
+              "default": []
+            },
+            "allowedChatIds": {
+              "type": "array",
+              "description": "非空时仅允许列表内 chat id（含私聊/群）。",
+              "items": { "type": "number" },
+              "default": []
+            },
+            "insecureSkipTlsVerify": {
+              "type": "boolean",
+              "description": "是否跳过 Telegram TLS 证书校验（仅用于本机证书链异常的临时调试，不建议长期开启）。",
+              "default": false
+            }
+          }
+        }
+      }
+    },
+    "workspace": {
+      "type": "object",
+      "description": "工作区相关（如 path）。可与 onboard 等流程配合。",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "工作区根目录路径（可选）。"
+        }
+      }
+    },
+    "mcpServers": {
+      "type": "object",
+      "description": "按名称注册的 MCP 服务器。gateway 启动时会连接并聚合工具；键名为逻辑名（供系统提示与日志引用）。每条目须为 transport=stdio 或 transport=http 之一，与运行时 Zod 校验一致。",
+      "additionalProperties": {
+        "oneOf": [
+          { "$ref": "#/definitions/mcpServerStdio" },
+          { "$ref": "#/definitions/mcpServerHttp" }
+        ]
+      },
+      "default": {},
+      "examples": [
+        {},
+        {
+          "filesystem": {
+            "transport": "stdio",
+            "command": "npx",
+            "args": ["-y", "@modelcontextprotocol/server-filesystem", "/absolute/path/to/allowed/root"]
+          },
+          "remote": {
+            "transport": "http",
+            "url": "http://127.0.0.1:3333/mcp"
+          }
+        }
+      ]
+    }
+  },
+  "definitions": {
+    "agentRole": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model"],
+      "properties": {
+        "model": {
+          "type": "string",
+          "description": "该角色使用的模型 ID。"
+        },
+        "provider": {
+          "type": "string",
+          "description": "可选。对应 providers[].id；省略则使用 providers[0]。"
+        }
+      }
+    },
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseUrl", "apiKey", "style"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "可选。供 agents.*.provider 引用；便于多提供商切换。"
+        },
+        "baseUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "API 根 URL（无尾斜杠也可，由客户端拼接路径）。"
+        },
+        "apiKey": {
+          "type": "string",
+          "minLength": 1,
+          "description": "API 密钥。推荐使用 \"env:变量名\"，运行时会读取 process.env；也可写明文（不建议提交到仓库）。"
+        },
+        "style": {
+          "type": "string",
+          "enum": ["openai", "anthropic"],
+          "description": "openai：兼容 POST /v1/chat/completions（SSE）。anthropic：兼容 POST /v1/messages（SSE）。本地 LM Studio 等需按实际路由选择。"
+        }
+      }
+    },
+    "mcpServerStdio": {
+      "type": "object",
+      "description": "通过子进程 stdio 与 MCP 服务器通信（MCP SDK StdioClientTransport）。",
+      "additionalProperties": false,
+      "required": ["transport", "command"],
+      "properties": {
+        "transport": {
+          "type": "string",
+          "const": "stdio",
+          "description": "固定为 stdio。"
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "description": "可执行文件路径或 PATH 中的命令（如 npx、node）。"
+        },
+        "args": {
+          "type": "array",
+          "description": "传给子进程的参数列表；省略时等价于 []。",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "env": {
+          "type": "object",
+          "description": "子进程额外环境变量（在继承当前进程环境的基础上合并）。",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "mcpServerHttp": {
+      "type": "object",
+      "description": "通过 HTTP(S) 与 MCP 服务器通信（Streamable HTTP / MCP SDK）。",
+      "additionalProperties": false,
+      "required": ["transport", "url"],
+      "properties": {
+        "transport": {
+          "type": "string",
+          "const": "http",
+          "description": "固定为 http（URL 可使用 https）。"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "description": "MCP HTTP 端点完整 URL。"
+        }
+      }
+    }
+  }
+}

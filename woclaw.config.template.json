@@ -1,0 +1,49 @@
+{
+  "$schema": "./woclaw.schema.json",
+  "agent": {
+    "model": "gpt-4o"
+  },
+  "agents": {
+    "master": {
+      "model": "gpt-4o",
+      "provider": "openai"
+    },
+    "default": {
+      "model": "gpt-4o",
+      "provider": "openai"
+    }
+  },
+  "providers": [
+    {
+      "id": "openai",
+      "baseUrl": "https://api.openai.com",
+      "apiKey": "env:OPENAI_API_KEY",
+      "style": "openai"
+    },
+    {
+      "id": "anthropic",
+      "baseUrl": "https://api.anthropic.com",
+      "apiKey": "env:ANTHROPIC_API_KEY",
+      "style": "anthropic"
+    }
+  ],
+  "gateway": {
+    "port": 10045,
+    "bind": "loopback",
+    "verbose": false
+  },
+  "channels": {
+    "webchat": {
+      "enabled": true
+    },
+    "telegram": {
+      "enabled": false,
+      "botToken": "env:TELEGRAM_BOT_TOKEN",
+      "allowedUserIds": [],
+      "allowedChatIds": [],
+      "insecureSkipTlsVerify": false
+    }
+  },
+  "workspace": {},
+  "mcpServers": {}
+}

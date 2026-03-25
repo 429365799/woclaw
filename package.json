@@ -1,0 +1,25 @@
+{
+  "name": "woclaw",
+  "version": "0.1.0",
+  "description": "Personal AI Agent OS — Gateway + Agent Runtime + Skills",
+  "type": "module",
+  "bin": {
+    "woclaw": "src/index.ts"
+  },
+  "scripts": {
+    "dev": "bun run src/index.ts gateway",
+    "start": "bun run src/index.ts",
+    "typecheck": "bun run tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.27.1",
+    "commander": "^14.0.0",
+    "grammy": "^1.41.1",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.0",
+    "typescript": "^5.8.0"
+  }
+}
