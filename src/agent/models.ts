@@ -33,7 +33,8 @@ export type StreamChunk =
   | { type: "text"; content: string }
   | { type: "thinking"; content: string }
   | { type: "tool_call"; id: string; name: string; arguments: string }
-  | { type: "done"; fullText: string };
+  | { type: "done"; fullText: string }
+  | { type: "usage"; inputTokens: number; outputTokens: number };
 
 export interface ModelAdapter {
   chat(params: ChatParams): AsyncIterable<StreamChunk>;
@@ -79,6 +80,7 @@ function createOpenAIAdapter(
         model: modelForApi,
         messages: params.messages,
         stream: true,
+        stream_options: { include_usage: true },
       };
       if (params.tools?.length) body.tools = params.tools;
 
@@ -106,6 +108,8 @@ function createOpenAIAdapter(
         { id: string; name: string; args: string }
       >();
 
+      let usageData: { inputTokens: number; outputTokens: number } | null = null;
+
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -121,6 +125,14 @@ function createOpenAIAdapter(
 
           try {
             const parsed = JSON.parse(data);
+
+            if (parsed.usage) {
+              usageData = {
+                inputTokens: parsed.usage.prompt_tokens ?? 0,
+                outputTokens: parsed.usage.completion_tokens ?? 0,
+              };
+            }
+
             const delta = parsed.choices?.[0]?.delta;
             if (!delta) continue;
 
@@ -158,6 +170,10 @@ function createOpenAIAdapter(
           name: tc.name,
           arguments: tc.args,
         };
+      }
+
+      if (usageData) {
+        yield { type: "usage", ...usageData };
       }
 
       yield { type: "done", fullText };
@@ -258,6 +274,8 @@ function createAnthropicAdapter(
       let currentToolName = "";
       let currentToolArgs = "";
       let inThinkingBlock = false;
+      let usageInput = 0;
+      let usageOutput = 0;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -274,7 +292,11 @@ function createAnthropicAdapter(
           try {
             const event = JSON.parse(data);
 
-            if (event.type === "content_block_start") {
+            if (event.type === "message_start" && event.message?.usage) {
+              usageInput = event.message.usage.input_tokens ?? 0;
+            } else if (event.type === "message_delta" && event.usage) {
+              usageOutput = event.usage.output_tokens ?? 0;
+            } else if (event.type === "content_block_start") {
               if (event.content_block?.type === "tool_use") {
                 currentToolId = event.content_block.id;
                 currentToolName = event.content_block.name;
@@ -311,8 +333,11 @@ function createAnthropicAdapter(
           }
         }
       }
-      // suppress unused variable warning
       void inThinkingBlock;
+
+      if (usageInput > 0 || usageOutput > 0) {
+        yield { type: "usage", inputTokens: usageInput, outputTokens: usageOutput };
+      }
 
       yield { type: "done", fullText };
     },

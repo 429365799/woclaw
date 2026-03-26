@@ -14,9 +14,10 @@ export type RuntimeChunk =
   | { type: "text"; content: string }
   | { type: "thinking"; content: string }
   | { type: "tool_call"; name: string; arguments: string }
-  | { type: "tool_result"; name: string; result: string };
+  | { type: "tool_result"; name: string; result: string }
+  | { type: "usage"; inputTokens: number; outputTokens: number };
 
-const MAX_TOOL_LOOPS = 20;
+const MAX_TOOL_LOOPS = 100;
 const MAX_SAME_TOOL_RETRIES = 3;
 const MAX_CONSECUTIVE_FAILURES = 3;
 
@@ -73,6 +74,8 @@ export async function createAgentRuntime(
             yield { type: "text", content: chunk.content };
           } else if (chunk.type === "tool_call") {
             pendingToolCalls.push(chunk);
+          } else if (chunk.type === "usage") {
+            yield { type: "usage", inputTokens: chunk.inputTokens, outputTokens: chunk.outputTokens };
           }
         }
 
@@ -111,21 +114,29 @@ export async function createAgentRuntime(
             toolCallCounts.set(toolKey, callCount);
 
             let result: string;
+            let skipped = false;
             if (callCount > MAX_SAME_TOOL_RETRIES) {
               result = `[已跳过] 完全相同的工具调用已执行 ${MAX_SAME_TOOL_RETRIES} 次且均失败，不再重试。请尝试其他方式或放弃该操作。`;
+              skipped = true;
             } else if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
               result = `[已停止] 已连续失败 ${MAX_CONSECUTIVE_FAILURES} 次，停止继续尝试。请换一种方式或直接告知用户无法完成该操作。`;
+              skipped = true;
             } else {
               result = await tools.execute(tc.name, args);
             }
 
-            return { tc, result };
+            return { tc, result, skipped };
           }),
         );
 
-        for (const { tc, result } of toolResults) {
-          const isFailed = isToolResultFailure(result);
-          consecutiveFailures = isFailed ? consecutiveFailures + 1 : 0;
+        let batchHadSkip = false;
+        for (const { tc, result, skipped } of toolResults) {
+          if (skipped) {
+            batchHadSkip = true;
+          } else {
+            const isFailed = isToolResultFailure(result);
+            consecutiveFailures = isFailed ? consecutiveFailures + 1 : 0;
+          }
 
           yield { type: "tool_result", name: tc.name, result };
 
@@ -134,6 +145,9 @@ export async function createAgentRuntime(
             content: result,
             toolCallId: tc.id,
           });
+        }
+        if (batchHadSkip) {
+          consecutiveFailures = 0;
         }
       }
 

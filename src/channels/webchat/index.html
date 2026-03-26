@@ -12,11 +12,55 @@
     --bg: #0a0a0a; --surface: #141414; --border: #2a2a2a;
     --text: #e4e4e4; --text-muted: #888; --accent: #f97316;
     --user-bg: #1a1a2e; --assistant-bg: #1a1a1a;
+    --sidebar-w: 220px;
     --radius: 12px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
 
   html, body { height: 100%; overflow: hidden; }
-  body { font-family: var(--font); background: var(--bg); color: var(--text); display: flex; flex-direction: column; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text); display: flex; }
+
+  /* ── sidebar ── */
+  #sidebar {
+    width: var(--sidebar-w); flex-shrink: 0;
+    display: flex; flex-direction: column;
+    border-right: 1px solid var(--border); background: var(--surface);
+    overflow: hidden;
+  }
+  #sidebar-new {
+    padding: 12px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  #sidebar-new button {
+    width: 100%; padding: 8px 0; border-radius: 6px;
+    background: transparent; border: 1px dashed var(--border);
+    color: var(--text-muted); cursor: pointer; font-size: 13px;
+  }
+  #sidebar-new button:hover { border-color: var(--accent); color: var(--text); }
+
+  #session-list {
+    flex: 1; overflow-y: auto; padding: 4px 0;
+  }
+  .session-item {
+    padding: 10px 14px; cursor: pointer; border-left: 3px solid transparent;
+    transition: background 0.15s;
+  }
+  .session-item:hover { background: rgba(255,255,255,0.04); }
+  .session-item.active { border-left-color: var(--accent); background: rgba(249,115,22,0.08); }
+  .session-item-title {
+    font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    color: var(--text);
+  }
+  .session-item-meta {
+    font-size: 11px; color: var(--text-muted); margin-top: 2px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .session-streaming-dot {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+    animation: pulse 1.2s infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 0.4; } 50% { opacity: 1; } }
+
+  /* ── main area ── */
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 
   header {
     flex-shrink: 0;
@@ -25,21 +69,13 @@
   }
   header h1 { font-size: 16px; font-weight: 600; }
   header h1 span { color: var(--accent); }
-  header button {
-    background: transparent; border: 1px solid var(--border); color: var(--text-muted);
-    padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px;
-  }
-  header button:hover { border-color: var(--text-muted); color: var(--text); }
-
   #status { font-size: 12px; color: var(--text-muted); }
   #status.connected { color: #22c55e; }
   #status.error { color: #ef4444; }
 
   #messages {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 20px;
+    flex: 1 1 auto; min-height: 0;
+    overflow-y: auto; padding: 20px;
     display: flex; flex-direction: column; gap: 12px;
   }
 
@@ -52,30 +88,27 @@
   .msg.assistant.streaming { white-space: pre-wrap; }
   .msg.error { align-self: flex-start; background: #1a0a0a; border: 1px solid #3a1a1a; font-size: 12px; font-family: monospace; color: #ef4444; white-space: pre-wrap; padding: 8px 12px; border-radius: var(--radius); max-width: 85%; }
 
-  /* waiting animation */
-  .msg.thinking {
+  .msg.thinking-anim {
     align-self: flex-start; background: var(--assistant-bg); border: 1px solid var(--border);
     padding: 14px 18px; display: flex; gap: 5px; align-items: center;
   }
-  .msg.thinking span {
+  .msg.thinking-anim span {
     width: 7px; height: 7px; background: var(--text-muted); border-radius: 50%;
     animation: blink 1.4s infinite ease-in-out both;
   }
-  .msg.thinking span:nth-child(2) { animation-delay: 0.2s; }
-  .msg.thinking span:nth-child(3) { animation-delay: 0.4s; }
+  .msg.thinking-anim span:nth-child(2) { animation-delay: 0.2s; }
+  .msg.thinking-anim span:nth-child(3) { animation-delay: 0.4s; }
   @keyframes blink {
     0%, 60%, 100% { opacity: 0.2; transform: scale(0.85); }
     30% { opacity: 1; transform: scale(1); }
   }
 
-  /* collapsible block — shared by thinking & tool */
   .cblock {
     align-self: flex-start; max-width: 85%;
     border-radius: var(--radius); overflow: hidden; font-size: 12px;
   }
   .cblock.cthinking { flex-shrink: 0; border: 1px solid #2a2a3a; background: #0e0e1a; }
   .cblock.ctool     { flex-shrink: 0; border: 1px solid #3a3a20; background: #111208; }
-
   .cblock-header {
     padding: 7px 13px; cursor: pointer;
     display: flex; align-items: center; gap: 7px; user-select: none;
@@ -88,15 +121,12 @@
     transition: transform 0.2s; display: inline-block;
   }
   .cblock.open .cblock-arrow { transform: rotate(90deg); }
-
   .cblock-body {
-    /* ~3 lines: 12px font × 1.55 lh × 3 + 10px top padding */
     max-height: 66px; overflow: hidden;
     transition: max-height 0.28s ease;
     border-top: 1px solid rgba(255,255,255,0.06);
   }
   .cblock.open .cblock-body { max-height: 800px; }
-
   .cblock-body pre {
     margin: 0; padding: 10px 14px 14px;
     font-family: monospace; font-size: 12px; line-height: 1.55;
@@ -105,7 +135,6 @@
   .cthinking .cblock-body pre { color: #a09acc; }
   .ctool     .cblock-body pre { color: #909070; }
 
-  /* markdown rendered content */
   .msg.assistant p { margin: 0 0 8px; }
   .msg.assistant p:last-child { margin-bottom: 0; }
   .msg.assistant h1,.msg.assistant h2,.msg.assistant h3 { margin: 12px 0 6px; font-weight: 600; }
@@ -121,7 +150,7 @@
   #input-area {
     flex-shrink: 0;
     padding: 16px 20px; border-top: 1px solid var(--border); background: var(--surface);
-    display: flex; gap: 10px;
+    display: flex; gap: 10px; align-items: flex-end;
   }
   #input-area textarea {
     flex: 1; background: var(--bg); border: 1px solid var(--border); color: var(--text);
@@ -129,64 +158,197 @@
     resize: none; min-height: 42px; max-height: 120px; line-height: 1.4;
   }
   #input-area textarea:focus { outline: none; border-color: var(--accent); }
-  #input-area button {
-    background: var(--accent); border: none; color: #fff; padding: 0 20px;
+
+  .btn-group { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+  #send-btn, #stop-btn {
+    border: none; color: #fff; padding: 0 20px; height: 42px;
     border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600;
   }
-  #input-area button:disabled { opacity: 0.4; cursor: not-allowed; }
+  #send-btn { background: var(--accent); }
+  #send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  #stop-btn { background: #ef4444; display: none; }
+  #stop-btn:hover { background: #dc2626; }
+
+  #token-display {
+    font-size: 11px; color: var(--text-muted); white-space: nowrap;
+  }
 </style>
 </head>
 <body>
 
-<header>
-  <h1><span>🦞</span> Woclaw</h1>
-  <span id="status">connecting…</span>
-  <button onclick="newChat()">New Chat</button>
-</header>
+<div id="sidebar">
+  <div id="sidebar-new"><button onclick="newChat()">+ New Chat</button></div>
+  <div id="session-list"></div>
+</div>
 
-<div id="messages"></div>
+<div id="main">
+  <header>
+    <h1><span>🦞</span> Woclaw</h1>
+    <span id="status">connecting…</span>
+  </header>
 
-<div id="input-area">
-  <textarea id="input" placeholder="Type a message…" rows="1" onkeydown="handleKey(event)"></textarea>
-  <button id="send-btn" onclick="sendMessage()">Send</button>
+  <div id="messages"></div>
+
+  <div id="input-area">
+    <textarea id="input" placeholder="Type a message…" rows="1" onkeydown="handleKey(event)"></textarea>
+    <div class="btn-group">
+      <button id="send-btn" onclick="sendMessage()">Send</button>
+      <button id="stop-btn" onclick="stopAgent()">Stop</button>
+      <span id="token-display"></span>
+    </div>
+  </div>
 </div>
 
 <script>
 const messagesEl = document.getElementById('messages');
 const inputEl = document.getElementById('input');
 const sendBtn = document.getElementById('send-btn');
+const stopBtn = document.getElementById('stop-btn');
 const statusEl = document.getElementById('status');
+const sessionListEl = document.getElementById('session-list');
+const tokenDisplayEl = document.getElementById('token-display');
 
 marked.setOptions({ breaks: true, gfm: true });
 
+// ── event delegation for collapsible blocks ──
+messagesEl.addEventListener('click', (e) => {
+  const header = e.target.closest('.cblock-header');
+  if (header) {
+    header.parentElement.classList.toggle('open');
+  }
+});
+
+// ── session state ──
+const sessions = new Map();
+let activeSessionId = null;
 let ws;
-let currentAssistantEl = null;
-let thinkingEl = null;
-let currentThinkingBlock = null;
-let sessionId = null;
-/** IME 组合输入中：此时 Enter 应交输入法确认，不可提交 */
 let imeComposing = false;
 
-function showThinking() {
-  if (thinkingEl) return;
-  thinkingEl = document.createElement('div');
-  thinkingEl.className = 'msg thinking';
-  thinkingEl.innerHTML = '<span></span><span></span><span></span>';
-  messagesEl.appendChild(thinkingEl);
+function getActiveState() {
+  return activeSessionId ? sessions.get(activeSessionId) : null;
+}
+
+function ensureSessionState(sid) {
+  if (!sessions.has(sid)) {
+    sessions.set(sid, {
+      title: null,
+      createdAt: new Date(),
+      messagesHTML: '',
+      tokens: 0,
+      isStreaming: false,
+      currentAssistantEl: null,
+      thinkingEl: null,
+      currentThinkingBlock: null,
+    });
+  }
+  return sessions.get(sid);
+}
+
+// ── sidebar rendering ──
+function renderSidebar() {
+  sessionListEl.innerHTML = '';
+  const entries = [...sessions.entries()].sort((a, b) => b[1].createdAt - a[1].createdAt);
+  for (const [sid, state] of entries) {
+    const item = document.createElement('div');
+    item.className = 'session-item' + (sid === activeSessionId ? ' active' : '');
+    item.dataset.sid = sid;
+
+    const title = document.createElement('div');
+    title.className = 'session-item-title';
+    title.textContent = state.title || 'New Chat';
+
+    const meta = document.createElement('div');
+    meta.className = 'session-item-meta';
+    meta.textContent = timeAgo(state.createdAt);
+    if (state.isStreaming && sid !== activeSessionId) {
+      const dot = document.createElement('span');
+      dot.className = 'session-streaming-dot';
+      meta.prepend(dot);
+    }
+
+    item.appendChild(title);
+    item.appendChild(meta);
+    item.addEventListener('click', () => switchSession(sid));
+    sessionListEl.appendChild(item);
+  }
+}
+
+function timeAgo(date) {
+  const sec = Math.floor((Date.now() - date.getTime()) / 1000);
+  if (sec < 60) return 'just now';
+  const min = Math.floor(sec / 60);
+  if (min < 60) return min + 'min ago';
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return hr + 'h ago';
+  return Math.floor(hr / 24) + 'd ago';
+}
+
+// ── session switching ──
+function switchSession(targetId) {
+  if (targetId === activeSessionId) return;
+  const targetState = sessions.get(targetId);
+  if (!targetState) return;
+
+  // snapshot current
+  if (activeSessionId) {
+    const curState = sessions.get(activeSessionId);
+    if (curState) {
+      curState.messagesHTML = messagesEl.innerHTML;
+      curState.currentAssistantEl = null;
+      curState.thinkingEl = null;
+      curState.currentThinkingBlock = null;
+    }
+  }
+
+  activeSessionId = targetId;
+
+  // restore target
+  messagesEl.innerHTML = targetState.messagesHTML;
+  targetState.currentAssistantEl = null;
+  targetState.thinkingEl = null;
+  targetState.currentThinkingBlock = null;
+
+  updateTokenDisplay(targetState.tokens);
+  updateButtons(targetState.isStreaming);
+  renderSidebar();
   scrollToBottom();
 }
 
-function hideThinking() {
-  if (thinkingEl) { thinkingEl.remove(); thinkingEl = null; }
+// ── UI helpers ──
+function updateTokenDisplay(tokens) {
+  if (!tokens) { tokenDisplayEl.textContent = ''; return; }
+  tokenDisplayEl.textContent = 'tokens: ' + formatTokens(tokens);
 }
 
-/**
- * Create a collapsible block.
- * @param {'cthinking'|'ctool'} type
- * @param {string} icon
- * @param {string} title
- * @returns {{ el: HTMLElement, pre: HTMLPreElement }}
- */
+function formatTokens(n) {
+  if (n >= 1000) return (n / 1000).toFixed(1) + 'k';
+  return String(n);
+}
+
+function updateButtons(streaming) {
+  if (streaming) {
+    sendBtn.style.display = 'none';
+    stopBtn.style.display = 'block';
+  } else {
+    sendBtn.style.display = 'block';
+    sendBtn.disabled = false;
+    stopBtn.style.display = 'none';
+  }
+}
+
+function showThinking(state) {
+  if (state.thinkingEl) return;
+  state.thinkingEl = document.createElement('div');
+  state.thinkingEl.className = 'msg thinking-anim';
+  state.thinkingEl.innerHTML = '<span></span><span></span><span></span>';
+  messagesEl.appendChild(state.thinkingEl);
+  scrollToBottom();
+}
+
+function hideThinking(state) {
+  if (state.thinkingEl) { state.thinkingEl.remove(); state.thinkingEl = null; }
+}
+
 function createCBlock(type, icon, title) {
   const el = document.createElement('div');
   el.className = `cblock ${type}`;
@@ -194,9 +356,6 @@ function createCBlock(type, icon, title) {
   const header = document.createElement('div');
   header.className = 'cblock-header';
   header.innerHTML = `<span>${icon}</span><span>${title}</span><span class="cblock-arrow">▶</span>`;
-  header.addEventListener('click', () => {
-    el.classList.toggle('open');
-  });
 
   const body = document.createElement('div');
   body.className = 'cblock-body';
@@ -210,6 +369,20 @@ function createCBlock(type, icon, title) {
   return { el, pre };
 }
 
+function addMessage(role, text) {
+  const el = document.createElement('div');
+  el.className = `msg ${role}`;
+  el.textContent = text;
+  messagesEl.appendChild(el);
+  scrollToBottom();
+  return el;
+}
+
+function scrollToBottom() {
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+// ── websocket ──
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   ws = new WebSocket(`${proto}//${location.host}/ws`);
@@ -235,123 +408,193 @@ function connect() {
     try {
       const data = JSON.parse(e.data);
 
+      // session.create response
       if (data.result?.sessionId) {
-        sessionId = data.result.sessionId;
+        const sid = data.result.sessionId;
+        const state = ensureSessionState(sid);
+        if (!activeSessionId) {
+          activeSessionId = sid;
+          updateTokenDisplay(0);
+        }
+        renderSidebar();
         return;
       }
 
+      const evtSessionId = data.params?.sessionId;
+      const isActive = evtSessionId === activeSessionId;
+      const state = evtSessionId ? sessions.get(evtSessionId) : null;
+
       if (data.method === 'chat.thinking') {
         const delta = data.params.delta;
-        if (!delta) return;
-        hideThinking();
-        if (!currentThinkingBlock) {
-          currentThinkingBlock = createCBlock('cthinking', '💭', '思考过程');
+        if (!delta || !state) return;
+        if (isActive) {
+          hideThinking(state);
+          if (!state.currentThinkingBlock) {
+            state.currentThinkingBlock = createCBlock('cthinking', '💭', '思考过程');
+          }
+          state.currentThinkingBlock.pre.textContent += delta;
+          scrollToBottom();
         }
-        currentThinkingBlock.pre.textContent += delta;
-        scrollToBottom();
       }
 
       if (data.method === 'chat.stream') {
         const delta = data.params.delta;
-        if (!delta) return;
-        hideThinking();
-        if (!currentAssistantEl) {
-          currentAssistantEl = addMessage('assistant', '');
-          currentAssistantEl.classList.add('streaming');
+        if (!delta || !state) return;
+        if (isActive) {
+          hideThinking(state);
+          if (!state.currentAssistantEl) {
+            state.currentAssistantEl = addMessage('assistant', '');
+            state.currentAssistantEl.classList.add('streaming');
+          }
+          state.currentAssistantEl.textContent += delta;
+          scrollToBottom();
+        } else if (state) {
+          // buffer for background session: store in messagesHTML via a temp approach
+          // We snapshot the current HTML when switching, so background deltas
+          // need to be appended to the stored HTML.
+          state.messagesHTML += `<span class="bg-delta" data-role="stream">${escapeHtml(delta)}</span>`;
         }
-        currentAssistantEl.textContent += delta;
-        scrollToBottom();
       }
 
       if (data.method === 'tool.call') {
-        hideThinking();
-        if (currentAssistantEl && !currentAssistantEl.textContent.trim()) {
-          currentAssistantEl.remove();
+        if (!state) return;
+        if (isActive) {
+          hideThinking(state);
+          if (state.currentAssistantEl && !state.currentAssistantEl.textContent.trim()) {
+            state.currentAssistantEl.remove();
+          }
+          state.currentAssistantEl = null;
+          const args = data.params.arguments || '';
+          const { pre } = createCBlock('ctool', '⚙', `${data.params.name}()`);
+          pre.textContent = args;
         }
-        currentAssistantEl = null;
-        const args = data.params.arguments || '';
-        const { pre } = createCBlock('ctool', '⚙', `${data.params.name}()`);
-        pre.textContent = args;
       }
 
       if (data.method === 'tool.result') {
-        const result = data.params.result || '';
-        const { pre } = createCBlock('ctool', '→', `result`);
-        pre.textContent = result;
+        if (!state) return;
+        if (isActive) {
+          const result = data.params.result || '';
+          const { pre } = createCBlock('ctool', '→', `result`);
+          pre.textContent = result;
+        }
+      }
+
+      if (data.method === 'chat.usage') {
+        if (!state) return;
+        const input = data.params.inputTokens || 0;
+        const output = data.params.outputTokens || 0;
+        state.tokens += input + output;
+        if (isActive) {
+          updateTokenDisplay(state.tokens);
+        }
       }
 
       if (data.method === 'chat.done') {
-        hideThinking();
-        currentThinkingBlock = null;
-        if (currentAssistantEl) {
-          const text = currentAssistantEl.textContent.trim();
-          if (text) {
-            currentAssistantEl.classList.remove('streaming');
-            currentAssistantEl.innerHTML = marked.parse(text);
-          } else {
-            currentAssistantEl.remove();
+        if (!state) return;
+        state.isStreaming = false;
+        if (isActive) {
+          hideThinking(state);
+          state.currentThinkingBlock = null;
+          if (state.currentAssistantEl) {
+            const text = state.currentAssistantEl.textContent.trim();
+            if (text) {
+              state.currentAssistantEl.classList.remove('streaming');
+              state.currentAssistantEl.innerHTML = marked.parse(text);
+            } else {
+              state.currentAssistantEl.remove();
+            }
           }
+          state.currentAssistantEl = null;
+          updateButtons(false);
+          inputEl.focus();
         }
-        currentAssistantEl = null;
-        sendBtn.disabled = false;
-        inputEl.focus();
+        renderSidebar();
       }
 
       if (data.error) {
-        hideThinking();
+        const errState = getActiveState();
+        if (errState) {
+          hideThinking(errState);
+          errState.isStreaming = false;
+        }
         addMessage('error', `Error: ${data.error.message}`);
-        sendBtn.disabled = false;
+        updateButtons(false);
       }
     } catch {}
   };
 }
 
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+// ── actions ──
 function sendMessage() {
   const text = inputEl.value.trim();
-  if (!text || !ws || ws.readyState !== 1) return;
+  if (!text || !ws || ws.readyState !== 1 || !activeSessionId) return;
+
+  const state = getActiveState();
+  if (!state) return;
+
+  if (!state.title) {
+    state.title = text.slice(0, 50);
+    renderSidebar();
+  }
 
   addMessage('user', text);
   inputEl.value = '';
   inputEl.style.height = 'auto';
-  sendBtn.disabled = true;
-  currentAssistantEl = null;
-  showThinking();
+
+  state.isStreaming = true;
+  state.currentAssistantEl = null;
+  state.currentThinkingBlock = null;
+  updateButtons(true);
+  showThinking(state);
+  renderSidebar();
 
   ws.send(JSON.stringify({
     method: 'chat.send',
     id: Date.now().toString(),
-    params: { sessionId, message: text }
+    params: { sessionId: activeSessionId, message: text }
+  }));
+}
+
+function stopAgent() {
+  if (!ws || ws.readyState !== 1 || !activeSessionId) return;
+  ws.send(JSON.stringify({
+    method: 'chat.abort',
+    id: Date.now().toString(),
+    params: { sessionId: activeSessionId }
   }));
 }
 
 function newChat() {
-  messagesEl.innerHTML = '';
-  currentAssistantEl = null;
-  currentThinkingBlock = null;
-  if (ws && ws.readyState === 1) {
-    ws.send(JSON.stringify({ method: 'session.create', id: 'new' }));
+  // snapshot current session
+  if (activeSessionId) {
+    const curState = sessions.get(activeSessionId);
+    if (curState) {
+      curState.messagesHTML = messagesEl.innerHTML;
+      curState.currentAssistantEl = null;
+      curState.thinkingEl = null;
+      curState.currentThinkingBlock = null;
+    }
   }
-}
 
-function addMessage(role, text) {
-  const el = document.createElement('div');
-  el.className = `msg ${role}`;
-  el.textContent = text;
-  messagesEl.appendChild(el);
-  scrollToBottom();
-  return el;
-}
+  messagesEl.innerHTML = '';
+  activeSessionId = null;
+  updateButtons(false);
+  updateTokenDisplay(0);
 
-function scrollToBottom() {
-  messagesEl.scrollTop = messagesEl.scrollHeight;
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ method: 'session.create', id: 'new-' + Date.now() }));
+  }
 }
 
 function handleKey(e) {
   if (e.key === 'Enter' && !e.shiftKey) {
-    // isComposing：确认候选词时的 Enter；229：部分浏览器 IME 过程中的 keydown
-    if (e.isComposing || imeComposing || e.keyCode === 229) {
-      return;
-    }
+    if (e.isComposing || imeComposing || e.keyCode === 229) return;
     e.preventDefault();
     sendMessage();
   }
@@ -361,12 +604,8 @@ function handleKey(e) {
   });
 }
 
-inputEl.addEventListener('compositionstart', () => {
-  imeComposing = true;
-});
-inputEl.addEventListener('compositionend', () => {
-  imeComposing = false;
-});
+inputEl.addEventListener('compositionstart', () => { imeComposing = true; });
+inputEl.addEventListener('compositionend', () => { imeComposing = false; });
 
 connect();
 inputEl.focus();

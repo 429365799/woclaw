@@ -19,6 +19,7 @@ export interface Session {
   history: ChatMessage[];
   parentSessionId?: string;
   agentType?: string;
+  title?: string;
 }
 
 export interface CreateSessionOptions {
@@ -58,6 +59,9 @@ export function resetSession(id: string): boolean {
 export function appendHistory(id: string, message: ChatMessage): boolean {
   const session = sessions.get(id);
   if (!session) return false;
+  if (message.role === "user" && !session.title) {
+    session.title = message.content.slice(0, 50);
+  }
   session.history.push(message);
   return true;
 }

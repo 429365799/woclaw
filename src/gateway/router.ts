@@ -33,6 +33,7 @@ export function createRouter(agent: AgentRuntime) {
           id: s.id,
           createdAt: s.createdAt.toISOString(),
           messageCount: s.history.length,
+          title: s.title ?? null,
         }));
         send(ws, { id: msg.id, result: { sessions } });
         break;
@@ -98,6 +99,11 @@ export function createRouter(agent: AgentRuntime) {
               send(ws, {
                 method: Methods.TOOL_RESULT,
                 params: { sessionId, name: chunk.name, result: chunk.result },
+              } as unknown as WsResponse);
+            } else if (chunk.type === "usage") {
+              send(ws, {
+                method: Methods.CHAT_USAGE,
+                params: { sessionId, inputTokens: chunk.inputTokens, outputTokens: chunk.outputTokens },
               } as unknown as WsResponse);
             }
           }

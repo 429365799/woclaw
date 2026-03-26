@@ -1,0 +1,97 @@
+## ADDED Requirements
+
+### Requirement: 会话历史侧边栏
+
+系统 SHALL 在 WebChat 页面左侧提供会话历史侧边栏，列出所有 session，支持点击切换。
+
+#### Scenario: 侧边栏显示所有会话
+
+- **WHEN** 用户打开 WebChat 并已有多个 session
+- **THEN** 侧边栏列出所有 session，每条显示 title 和 createdAt 相对时间
+- **AND** 当前活跃 session 高亮显示
+
+#### Scenario: 点击切换会话
+
+- **WHEN** 用户点击侧边栏中非活跃的 session
+- **THEN** 主聊天区切换为该 session 的消息内容
+- **AND** 侧边栏高亮更新为被点击的 session
+- **AND** 输入区的 token 计数器切换为该 session 的累计值
+
+#### Scenario: 切换时保留后台 streaming
+
+- **WHEN** 当前 session 正在接收 Agent 流式响应，用户切换到另一个 session
+- **THEN** 后台继续接收 delta 并缓存到对应 session 的状态中
+- **AND** 侧边栏中该 session 显示「streaming」状态指示器
+- **AND** 切回该 session 时恢复完整的消息内容（包括切走期间收到的 delta）
+
+### Requirement: 中断 Agent 执行
+
+系统 SHALL 提供 Stop 按钮，允许用户中断正在执行的 Agent。
+
+#### Scenario: 显示 Stop 按钮
+
+- **WHEN** Agent 正在处理请求（已发送 `chat.send`，尚未收到 `chat.done`）
+- **THEN** 输入区的 Send 按钮变为 Stop 按钮
+
+#### Scenario: 点击 Stop 中断 Agent
+
+- **WHEN** 用户点击 Stop 按钮
+- **THEN** 前端发送 `chat.abort` 消息（携带当前 sessionId）
+- **AND** Agent 中断执行，前端收到 `chat.done`（reason: "aborted"）
+- **AND** Stop 按钮恢复为 Send 按钮
+
+### Requirement: Token 用量显示
+
+系统 SHALL 在输入区旁显示当前 session 的累计 token 用量。
+
+#### Scenario: 显示 token 计数
+
+- **WHEN** Agent 完成一次 LLM 调用后推送 `chat.usage` 事件
+- **THEN** 前端将 inputTokens 和 outputTokens 累加到当前 session 的 token 计数
+- **AND** 在输入区以 `tokens: <total>` 格式显示（total = 所有 inputTokens + outputTokens 之和）
+- **AND** 超过 1000 时显示为 `x.xk` 格式
+
+#### Scenario: 切换 session 时 token 计数跟随
+
+- **WHEN** 用户切换到另一个 session
+- **THEN** token 计数器显示该 session 的累计值
+
+### Requirement: Session Title
+
+系统 SHALL 为每个 session 维护 title 字段，用于在侧边栏标识会话。
+
+#### Scenario: 自动设置 title
+
+- **WHEN** 某 session 首次收到 user 消息（通过 `chat.send`）
+- **AND** 该 session 尚无 title
+- **THEN** 系统自动将该消息的前 50 字符设为 title
+
+#### Scenario: session.list 返回 title
+
+- **WHEN** 前端调用 `session.list`
+- **THEN** 返回的每个 session 对象包含 `title` 字段（可能为 null）
+
+## MODIFIED Requirements
+
+### Requirement: WebChat 基础 UI
+
+系统 SHALL 提供简洁可用的聊天界面，包含左侧会话历史侧边栏、右侧消息列表、输入框、Send/Stop 按钮和 token 用量显示。
+
+#### Scenario: 页面布局
+
+- **WHEN** 用户打开 WebChat
+- **THEN** 页面左侧显示会话历史侧边栏（含 New Chat 按钮和 session 列表）
+- **AND** 右侧显示顶部标题栏、中间消息列表（可滚动）、底部输入区域（含 Send/Stop 按钮和 token 计数）
+- **AND** 界面支持深色/浅色主题
+
+#### Scenario: Markdown 渲染
+
+- **WHEN** Agent 响应包含 markdown 格式文本
+- **THEN** WebChat 将 markdown 渲染为 HTML（标题、代码块、列表等）
+
+#### Scenario: 新建对话
+
+- **WHEN** 用户点击侧边栏的 "New Chat" 按钮
+- **THEN** WebChat 创建新 Session
+- **AND** 主聊天区切换为新空 Session
+- **AND** 旧 Session 保留在侧边栏列表中

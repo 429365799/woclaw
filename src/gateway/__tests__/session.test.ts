@@ -80,4 +80,32 @@ describe("Session 管理", () => {
     expect(session).toBeDefined();
     expect(session.id).toBeTruthy();
   });
+
+  test("首次 user 消息自动设置 title", () => {
+    const session = createSession();
+    expect(session.title).toBeUndefined();
+
+    appendHistory(session.id, { role: "user", content: "帮我写一段代码" });
+    expect(session.title).toBe("帮我写一段代码");
+  });
+
+  test("title 截断为 50 字符", () => {
+    const session = createSession();
+    const longMsg = "a".repeat(100);
+    appendHistory(session.id, { role: "user", content: longMsg });
+    expect(session.title).toBe("a".repeat(50));
+  });
+
+  test("后续 user 消息不覆盖已有 title", () => {
+    const session = createSession();
+    appendHistory(session.id, { role: "user", content: "first" });
+    appendHistory(session.id, { role: "user", content: "second" });
+    expect(session.title).toBe("first");
+  });
+
+  test("assistant 消息不设置 title", () => {
+    const session = createSession();
+    appendHistory(session.id, { role: "assistant", content: "hello" });
+    expect(session.title).toBeUndefined();
+  });
 });

@@ -21,6 +21,7 @@ export const Methods = {
   CHAT_THINKING: "chat.thinking",
   CHAT_ABORT: "chat.abort",
   CHAT_DONE: "chat.done",
+  CHAT_USAGE: "chat.usage",
   TOOL_CALL: "tool.call",
   TOOL_RESULT: "tool.result",
   SESSION_CREATE: "session.create",
