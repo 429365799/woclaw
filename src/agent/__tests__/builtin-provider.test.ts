@@ -2,13 +2,14 @@ import { describe, test, expect } from "bun:test";
 import { BuiltinProvider } from "../tools/builtin-provider.js";
 
 describe("BuiltinProvider", () => {
-  test("master mode returns bash + dispatch_agent", () => {
+  test("master mode returns bash + dispatch_agent + save_workspace_skill", () => {
     const provider = new BuiltinProvider({ mode: "master" });
     const tools = provider.getTools();
     const names = tools.map((t) => t.definition.function.name);
     expect(names).toContain("bash");
     expect(names).toContain("dispatch_agent");
-    expect(tools.length).toBe(2);
+    expect(names).toContain("save_workspace_skill");
+    expect(tools.length).toBe(3);
   });
 
   test("sub-agent mode returns only bash", () => {
@@ -38,7 +39,7 @@ describe("BuiltinProvider", () => {
   test("default mode is master", () => {
     const provider = new BuiltinProvider();
     const tools = provider.getTools();
-    expect(tools.length).toBe(2);
+    expect(tools.length).toBe(3);
   });
 
   test("provider name is builtin", () => {

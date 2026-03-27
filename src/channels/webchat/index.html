@@ -172,13 +172,83 @@
   #token-display {
     font-size: 11px; color: var(--text-muted); white-space: nowrap;
   }
+
+  .sidebar-label {
+    padding: 8px 14px 4px; font-size: 11px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted);
+    flex-shrink: 0;
+  }
+  .sidebar-label.skill-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding-right: 8px;
+  }
+  #skills-refresh {
+    border: none; background: transparent; color: var(--text-muted);
+    cursor: pointer; font-size: 14px; padding: 4px 8px; border-radius: 4px;
+  }
+  #skills-refresh:hover { color: var(--accent); background: rgba(255,255,255,0.06); }
+
+  .skill-list { flex: 0 1 auto; max-height: 36vh; overflow-y: auto; padding: 0 0 8px; }
+  .skill-item {
+    padding: 8px 14px; cursor: pointer; border-left: 3px solid transparent;
+    transition: background 0.15s;
+  }
+  .skill-item:hover { background: rgba(255,255,255,0.04); }
+  .skill-item-title { font-size: 12px; color: var(--text); line-height: 1.35; }
+  .skill-item-meta { font-size: 10px; color: var(--text-muted); margin-top: 3px; display: flex; gap: 6px; align-items: center; }
+  .skill-badge {
+    font-size: 9px; font-weight: 700; padding: 2px 5px; border-radius: 4px;
+    text-transform: uppercase; letter-spacing: 0.03em;
+  }
+  .skill-badge.system { background: #1e3a5f; color: #93c5fd; }
+  .skill-badge.user { background: #3d2a1a; color: #fdba74; }
+
+  .overlay {
+    display: none; position: fixed; inset: 0; z-index: 200;
+    background: rgba(0,0,0,0.65); align-items: center; justify-content: center; padding: 20px;
+  }
+  .overlay.open { display: flex; }
+  .skill-panel {
+    width: 100%; max-width: 720px; max-height: 88vh;
+    display: flex; flex-direction: column;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: 0 16px 48px rgba(0,0,0,0.45);
+  }
+  .skill-panel-header {
+    flex-shrink: 0; padding: 14px 18px; border-bottom: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px;
+  }
+  .skill-panel-header h2 { font-size: 15px; font-weight: 600; max-width: 70%; }
+  .skill-panel-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .skill-panel-actions button {
+    border: none; padding: 6px 14px; border-radius: 6px; font-size: 13px; cursor: pointer; font-weight: 500;
+  }
+  #skill-panel-close { background: var(--border); color: var(--text); }
+  #skill-panel-close:hover { filter: brightness(1.15); }
+  #skill-panel-delete { background: #7f1d1d; color: #fecaca; }
+  #skill-panel-delete:hover { background: #991b1b; }
+  #skill-panel-delete.hidden { display: none; }
+  .skill-panel-body {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px; font-size: 14px; line-height: 1.6;
+  }
+  .skill-panel-body h1,.skill-panel-body h2,.skill-panel-body h3 { margin: 14px 0 8px; font-weight: 600; }
+  .skill-panel-body p { margin: 0 0 10px; }
+  .skill-panel-body ul,.skill-panel-body ol { margin: 6px 0 10px; padding-left: 20px; }
+  .skill-panel-body code { background: #222; padding: 2px 5px; border-radius: 4px; font-size: 13px; }
+  .skill-panel-body pre { background: #111; padding: 10px; border-radius: 8px; overflow-x: auto; margin: 10px 0; }
 </style>
 </head>
 <body>
 
 <div id="sidebar">
   <div id="sidebar-new"><button onclick="newChat()">+ New Chat</button></div>
+  <div class="sidebar-label">对话</div>
   <div id="session-list"></div>
+  <div class="sidebar-label skill-head">
+    <span>技能</span>
+    <button type="button" id="skills-refresh" title="刷新列表">↻</button>
+  </div>
+  <div id="skill-list" class="skill-list"></div>
 </div>
 
 <div id="main">
@@ -199,6 +269,20 @@
   </div>
 </div>
 
+<div id="skill-overlay" class="overlay" aria-hidden="true">
+  <div class="skill-panel" role="dialog" aria-labelledby="skill-panel-title">
+    <div class="skill-panel-header">
+      <h2 id="skill-panel-title"></h2>
+      <div class="skill-panel-actions">
+        <span id="skill-panel-origin"></span>
+        <button type="button" id="skill-panel-close">关闭</button>
+        <button type="button" id="skill-panel-delete" class="hidden">删除</button>
+      </div>
+    </div>
+    <div id="skill-panel-body" class="skill-panel-body"></div>
+  </div>
+</div>
+
 <script>
 const messagesEl = document.getElementById('messages');
 const inputEl = document.getElementById('input');
@@ -207,6 +291,17 @@ const stopBtn = document.getElementById('stop-btn');
 const statusEl = document.getElementById('status');
 const sessionListEl = document.getElementById('session-list');
 const tokenDisplayEl = document.getElementById('token-display');
+const skillListEl = document.getElementById('skill-list');
+const skillOverlay = document.getElementById('skill-overlay');
+const skillPanelTitle = document.getElementById('skill-panel-title');
+const skillPanelBody = document.getElementById('skill-panel-body');
+const skillPanelDelete = document.getElementById('skill-panel-delete');
+const skillPanelClose = document.getElementById('skill-panel-close');
+const skillPanelOrigin = document.getElementById('skill-panel-origin');
+const skillsRefreshBtn = document.getElementById('skills-refresh');
+
+let skillsCache = [];
+let skillModalContext = null;
 
 marked.setOptions({ breaks: true, gfm: true });
 
@@ -382,6 +477,122 @@ function scrollToBottom() {
   messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
+// ── skills (HTTP API) ──
+async function fetchSkills() {
+  try {
+    const r = await fetch('/api/skills');
+    if (!r.ok) throw new Error('bad status');
+    const data = await r.json();
+    skillsCache = data.skills || [];
+    renderSkillList();
+  } catch {
+    skillListEl.innerHTML =
+      '<div class="skill-item" style="cursor:default"><div class="skill-item-title" style="color:var(--text-muted)">无法加载技能</div></div>';
+  }
+}
+
+function renderSkillList() {
+  skillListEl.innerHTML = '';
+  if (skillsCache.length === 0) {
+    skillListEl.innerHTML =
+      '<div class="skill-item" style="cursor:default"><div class="skill-item-title" style="color:var(--text-muted)">暂无技能</div></div>';
+    return;
+  }
+  const ordered = [...skillsCache].sort((a, b) => {
+    if (a.origin !== b.origin) return a.origin === 'system' ? -1 : 1;
+    return (a.name || '').localeCompare(b.name || '');
+  });
+  for (const s of ordered) {
+    const item = document.createElement('div');
+    item.className = 'skill-item';
+    const title = document.createElement('div');
+    title.className = 'skill-item-title';
+    title.textContent = s.name || s.slug;
+    const meta = document.createElement('div');
+    meta.className = 'skill-item-meta';
+    const badge = document.createElement('span');
+    badge.className = 'skill-badge ' + (s.origin === 'system' ? 'system' : 'user');
+    badge.textContent = s.origin === 'system' ? '系统' : '经验';
+    const slugEl = document.createElement('span');
+    slugEl.textContent = s.slug;
+    meta.appendChild(badge);
+    meta.appendChild(slugEl);
+    item.appendChild(title);
+    item.appendChild(meta);
+    item.addEventListener('click', () => openSkillDetail(s.origin, s.slug));
+    skillListEl.appendChild(item);
+  }
+}
+
+async function openSkillDetail(origin, slug) {
+  try {
+    const r = await fetch('/api/skills/' + origin + '/' + encodeURIComponent(slug));
+    if (!r.ok) {
+      alert('加载失败');
+      return;
+    }
+    const data = await r.json();
+    if (data.error) {
+      alert(data.error);
+      return;
+    }
+    skillModalContext = { origin: data.origin, slug: data.slug };
+    skillPanelTitle.textContent = data.name || data.slug;
+    skillPanelOrigin.innerHTML = '';
+    const b = document.createElement('span');
+    b.className = 'skill-badge ' + (data.origin === 'system' ? 'system' : 'user');
+    b.textContent = data.origin === 'system' ? '内置系统技能' : 'Workspace 经验';
+    skillPanelOrigin.appendChild(b);
+    skillPanelBody.innerHTML = marked.parse(data.markdown || '');
+    if (data.origin === 'user') {
+      skillPanelDelete.classList.remove('hidden');
+    } else {
+      skillPanelDelete.classList.add('hidden');
+    }
+    skillOverlay.classList.add('open');
+    skillOverlay.setAttribute('aria-hidden', 'false');
+  } catch {
+    alert('加载失败');
+  }
+}
+
+function closeSkillOverlay() {
+  skillOverlay.classList.remove('open');
+  skillOverlay.setAttribute('aria-hidden', 'true');
+  skillModalContext = null;
+}
+
+async function deleteSkillFromModal() {
+  if (!skillModalContext || skillModalContext.origin !== 'user') return;
+  if (!confirm('确定删除该经验技能？此操作不可撤销。')) return;
+  try {
+    const r = await fetch(
+      '/api/skills/user/' + encodeURIComponent(skillModalContext.slug),
+      { method: 'DELETE' },
+    );
+    if (!r.ok) {
+      let msg = '删除失败';
+      try {
+        const e = await r.json();
+        if (e.error) msg = e.error;
+      } catch {}
+      alert(msg);
+      return;
+    }
+    closeSkillOverlay();
+    fetchSkills();
+  } catch {
+    alert('删除失败');
+  }
+}
+
+skillPanelClose.addEventListener('click', closeSkillOverlay);
+skillPanelDelete.addEventListener('click', deleteSkillFromModal);
+skillOverlay.addEventListener('click', (e) => {
+  if (e.target === skillOverlay) closeSkillOverlay();
+});
+skillsRefreshBtn.addEventListener('click', () => fetchSkills());
+
 // ── websocket ──
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -391,6 +602,7 @@ function connect() {
     statusEl.textContent = 'connected';
     statusEl.className = 'connected';
     ws.send(JSON.stringify({ method: 'session.create', id: 'init' }));
+    fetchSkills();
   };
 
   ws.onclose = () => {
@@ -608,6 +820,7 @@ inputEl.addEventListener('compositionstart', () => { imeComposing = true; });
 inputEl.addEventListener('compositionend', () => { imeComposing = false; });
 
 connect();
+fetchSkills();
 inputEl.focus();
 </script>
 </body>

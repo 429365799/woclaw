@@ -192,7 +192,10 @@ async function buildSystemPrompt(
       "and execute actions via the registered tools (e.g. bash).\n",
     );
     for (const skill of skills) {
-      parts.push(`### Skill: ${skill.name}\n${skill.description ? `> ${skill.description}\n` : ""}${skill.content}`);
+      const label = skill.origin === "system" ? "内置" : "workspace 经验";
+      parts.push(
+        `### Skill: ${skill.name}（${label}）\n${skill.description ? `> ${skill.description}\n` : ""}${skill.content}`,
+      );
     }
   }
 

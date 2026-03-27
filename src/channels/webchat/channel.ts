@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import type { AgentRuntime } from "../../agent/runtime.js";
 import { createRouter, type ClientData } from "../../gateway/router.js";
 import { createWebSocketHandler, serveWebChat } from "./handler.js";
+import { handleSkillsHttp } from "./skills-http.js";
 import type { Channel, ChannelBridge } from "../channel.js";
 
 export class WebChatChannel implements Channel {
@@ -49,6 +50,9 @@ export class WebChatChannel implements Channel {
         if (url.pathname === "/" || url.pathname === "/index.html") {
           return serveWebChat();
         }
+
+        const skillsRes = await handleSkillsHttp(req);
+        if (skillsRes) return skillsRes;
 
         return new Response("Not Found", { status: 404 });
       },

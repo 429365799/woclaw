@@ -1,6 +1,10 @@
 import type { ToolProvider, ToolEntry } from "./provider.js";
 import { bashToolDef, executeBash, type BashOptions } from "./bash.js";
 import { dispatchAgentToolDef, executeDispatch } from "./dispatch.js";
+import {
+  saveWorkspaceSkillToolDef,
+  executeSaveWorkspaceSkill,
+} from "./workspace-skill.js";
 
 export interface BuiltinProviderOptions {
   mode?: "master" | "sub-agent";
@@ -27,7 +31,11 @@ export class BuiltinProvider implements ToolProvider {
         definition: dispatchAgentToolDef,
         execute: executeDispatch,
       });
-    }          
+      this.tools.push({
+        definition: saveWorkspaceSkillToolDef,
+        execute: executeSaveWorkspaceSkill,
+      });
+    }
   }
 
   getTools(): ToolEntry[] {
