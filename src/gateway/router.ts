@@ -23,7 +23,7 @@ export function createRouter(agent: AgentRuntime) {
   ): Promise<void> {
     switch (msg.method) {
       case Methods.SESSION_CREATE: {
-        const session = createSession();
+        const session = createSession({ channel: "webchat" });
         send(ws, { id: msg.id, result: { sessionId: session.id } });
         break;
       }

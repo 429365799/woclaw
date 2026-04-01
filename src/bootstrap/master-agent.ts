@@ -1,6 +1,9 @@
 import {
   defaultConfig,
   resolveProviderById,
+  resolveEmbeddingForHttp,
+  resolveEmbeddingRefFromConfig,
+  resolveMemoryFileFromConfig,
   type WoclawConfig,
 } from "../config/index.js";
 import { createAgentRuntime, type AgentRuntime } from "../agent/runtime.js";
@@ -45,10 +48,22 @@ export async function createAgentStack(config: WoclawConfig): Promise<AgentStack
   const registry = await createToolRegistry(toolProviders);
   const mcpInstructions = mcpManager.getInstructions();
 
+  const embeddingRef = resolveEmbeddingRefFromConfig(config);
+  const resolvedEmbedding = embeddingRef
+    ? resolveEmbeddingForHttp(embeddingRef, providers)
+    : undefined;
+
+  const memoryFile = resolveMemoryFileFromConfig(config);
+  const memoryOpts = {
+    ...memoryFile,
+    ...(resolvedEmbedding ? { embedding: resolvedEmbedding } : {}),
+  };
+
   const agent = await createAgentRuntime(masterConfig.model, provider, {
     mode: "master",
     tools: registry,
     mcpInstructions: mcpInstructions.length > 0 ? mcpInstructions : undefined,
+    memory: memoryOpts,
   });
 
   return {

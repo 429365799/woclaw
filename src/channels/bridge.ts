@@ -24,7 +24,8 @@ export function createChannelBridge(
   function sessionIdFor(compositeKey: string): string {
     let sid = compositeToSessionId.get(compositeKey);
     if (!sid) {
-      const session = createSession({ agentType: compositeKey });
+      const channel = compositeKey.split(":")[0] || undefined;
+      const session = createSession({ agentType: compositeKey, channel });
       sid = session.id;
       compositeToSessionId.set(compositeKey, sid);
       logger.debug("created session mapping", { compositeKey, sessionId: sid });

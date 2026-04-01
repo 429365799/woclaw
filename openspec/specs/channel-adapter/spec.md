@@ -29,6 +29,11 @@ Channel 适配层定义统一的多渠道接入模型：`Channel` 接口、`Chan
 - **AND** 将用户消息追加到 Session 历史
 - **AND** 调用 `agent.run(session)` 并返回 `AsyncIterable<RuntimeChunk>`
 
+#### Scenario: 创建 Session 时标记 channel
+
+- **WHEN** Bridge 为某个 compositeKey 创建新 Session
+- **THEN** Session 的 `channel` 字段 SHALL 设置为 compositeKey 中的渠道名称部分（如 `"telegram"`）
+
 #### Scenario: 重置用户 Session
 
 - **WHEN** Channel 调用 `bridge.resetSession(channelUserId)`
@@ -49,6 +54,7 @@ Channel 适配层定义统一的多渠道接入模型：`Channel` 接口、`Chan
 
 - **WHEN** 用户 "telegram:12345" 首次通过 bridge.chat() 发送消息
 - **THEN** Bridge 创建新 Session 并建立映射
+- **AND** Session 的 `channel` 字段为 `"telegram"`
 
 #### Scenario: 同一用户后续消息
 
@@ -59,6 +65,31 @@ Channel 适配层定义统一的多渠道接入模型：`Channel` 接口、`Chan
 
 - **WHEN** webchat 用户 "webchat:abc" 和 telegram 用户 "telegram:abc" 同时存在
 - **THEN** 两者使用不同的 Session，互不影响
+
+### Requirement: Session channel 字段
+
+系统 SHALL 在 Session 接口中包含可选的 `channel` 字段，标识该 session 来自哪个渠道。
+
+#### Scenario: Session 接口包含 channel 字段
+
+- **WHEN** 创建 Session 时传入 `channel` 参数
+- **THEN** Session 对象的 `channel` 字段保存该值
+- **AND** Agent runtime 在构建 prompt 时可读取此字段
+
+#### Scenario: WebChat 创建 Session 标记 channel
+
+- **WHEN** WebChat router 处理 `session.create` 请求
+- **THEN** 创建的 Session 的 `channel` 字段为 `"webchat"`
+
+#### Scenario: CLI 默认 Session 标记 channel
+
+- **WHEN** CLI 模式获取或创建默认 Session
+- **THEN** Session 的 `channel` 字段为 `"cli"`
+
+#### Scenario: 未传 channel 的 Session
+
+- **WHEN** 创建 Session 时未传入 `channel` 参数
+- **THEN** Session 的 `channel` 字段为 `undefined`
 
 ### Requirement: Channel 生命周期管理
 

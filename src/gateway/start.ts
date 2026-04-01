@@ -1,4 +1,10 @@
-import { loadConfig, defaultConfig, resolveProviderById, type WoclawConfig } from "../config/index.js";
+import {
+  loadConfig,
+  defaultConfig,
+  resolveProviderById,
+  ensureWoclawTempDir,
+  type WoclawConfig,
+} from "../config/index.js";
 import { createAgentStack, type AgentStack } from "../bootstrap/master-agent.js";
 import { createChannelBridge } from "../channels/bridge.js";
 import { setDispatchTracker } from "../agent/tools/dispatch.js";
@@ -27,6 +33,7 @@ export async function startGateway(
   options?: StartGatewayOptions,
 ): Promise<GatewayHandle> {
   const config = await loadConfig(options?.overrides);
+  await ensureWoclawTempDir();
   const logger = createLogger("gateway", { verbose: config.gateway.verbose });
 
   const ch = config.channels;

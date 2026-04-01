@@ -25,6 +25,12 @@
       "baseUrl": "https://api.anthropic.com",
       "apiKey": "env:ANTHROPIC_API_KEY",
       "style": "anthropic"
+    },
+    {
+      "id": "lmstudio",
+      "baseUrl": "http://127.0.0.1:1234",
+      "apiKey": "lm-studio",
+      "style": "openai"
     }
   ],
   "gateway": {
@@ -42,6 +48,19 @@
       "allowedUserIds": [],
       "allowedChatIds": [],
       "insecureSkipTlsVerify": false
+    }
+  },
+  "contextCompression": {
+    "embedding": {
+      "provider": "lmstudio",
+      "model": "text-embedding-qwen3-embedding-0.6b",
+      "dimensions": 1024
+    },
+    "memory": {
+      "enabled": true,
+      "tier1Budget": 10000,
+      "tier2Budget": 2000,
+      "tier3Budget": 1000
     }
   },
   "workspace": {},

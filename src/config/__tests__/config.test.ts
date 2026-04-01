@@ -61,6 +61,41 @@ describe("configSchema", () => {
     const result = configSchema.safeParse(input);
     expect(result.success).toBe(false);
   });
+
+  test("contextCompression 嵌套（与 woclaw.config.template 一致）可解析", () => {
+    const input = {
+      providers: [
+        {
+          id: "lmstudio",
+          baseUrl: "http://127.0.0.1:1234",
+          apiKey: "lm-studio",
+          style: "openai" as const,
+        },
+      ],
+      contextCompression: {
+        embedding: {
+          provider: "lmstudio",
+          model: "text-embedding-qwen3-embedding-0.6b",
+          dimensions: 1024,
+        },
+        memory: {
+          enabled: true,
+          tier1Budget: 40000,
+          tier2Budget: 8000,
+          tier3Budget: 3000,
+        },
+      },
+    };
+    const merged = deepMerge(defaultConfig as Record<string, unknown>, input);
+    const result = configSchema.safeParse(merged);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.contextCompression?.embedding?.model).toBe(
+        "text-embedding-qwen3-embedding-0.6b",
+      );
+      expect(result.data.contextCompression?.memory?.tier1Budget).toBe(40000);
+    }
+  });
 });
 
 describe("defaultConfig", () => {

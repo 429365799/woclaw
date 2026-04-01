@@ -41,6 +41,8 @@ Open http://127.0.0.1:10045/ to use WebChat.
 
 Config file: `~/.woclaw/woclaw.json`
 
+Gateway 启动时会确保存在 **`~/.woclaw/temp/`**，作为临时文件（截图、工具中间产物等）的统一目录；勿往 `workspace/skills` 等路径随意落盘临时文件。代码侧可使用 `getWoclawTempDir()`（见 `src/config/loader.ts`）。
+
 仓库根目录提供完整 **[JSON Schema](woclaw.schema.json)** 与 **[配置模板](woclaw.config.template.json)**（可复制到上述路径；若需编辑器校验，可把 `woclaw.schema.json` 一并放到 `~/.woclaw/` 并把模板里的 `$schema` 改为 `"woclaw.schema.json"`）。
 
 ```json

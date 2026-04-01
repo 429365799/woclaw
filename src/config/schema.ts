@@ -45,6 +45,42 @@ const channelsSchema = z.object({
 
 export type ChannelsConfig = z.infer<typeof channelsSchema>;
 
+/** File-level embedding ref: reuses providers[].id for baseUrl + apiKey */
+export const embeddingRefSchema = z.object({
+  provider: z.string().optional(),
+  model: z.string(),
+  dimensions: z.number().int().positive().default(1024),
+});
+
+export type EmbeddingRef = z.infer<typeof embeddingRefSchema>;
+
+/** Resolved values for POST /v1/embeddings (from provider + embedding ref) */
+export interface EmbeddingHttpConfig {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  dimensions: number;
+}
+
+export const memoryConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  tier1Budget: z.number().int().positive().default(40_000),
+  tier2Budget: z.number().int().positive().default(8_000),
+  tier3Budget: z.number().int().positive().default(3_000),
+});
+
+export type MemoryConfigFile = z.infer<typeof memoryConfigSchema>;
+
+/** 与 woclaw.config.template.json 一致：embedding + memory 放在同一分组下 */
+export const contextCompressionSchema = z
+  .object({
+    embedding: embeddingRefSchema.optional(),
+    memory: memoryConfigSchema.partial().optional(),
+  })
+  .optional();
+
+export type ContextCompressionConfig = z.infer<typeof contextCompressionSchema>;
+
 const networkSchema = z.object({
   proxy: z.string().url().optional(),
 });
@@ -95,6 +131,10 @@ export const configSchema = z.object({
       ]),
     )
     .default({}),
+  /** 可选。若与 contextCompression 同时存在，本字段优先（便于覆盖） */
+  embedding: embeddingRefSchema.optional(),
+  memory: memoryConfigSchema.default({}),
+  contextCompression: contextCompressionSchema,
   network: networkSchema.default({}),
   channels: channelsSchema.default({
     webchat: { enabled: true },

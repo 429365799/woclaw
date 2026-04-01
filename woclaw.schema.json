@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "WoclawConfig",
-  "description": "Woclaw 全局配置。将合并后的 JSON 保存为 ~/.woclaw/woclaw.json。CLI 会与环境变量、默认值深度合并后按此结构校验。",
+  "description": "Woclaw 全局配置。将合并后的 JSON 保存为 ~/.woclaw/woclaw.json。CLI 会与环境变量、默认值深度合并后按此结构校验。Gateway 启动时会创建 ~/.woclaw/temp/ 供临时文件使用（不在此 JSON 中配置）。",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -30,9 +30,32 @@
     },
     "providers": {
       "type": "array",
-      "description": "API 端点列表。resolveProviderById 解析失败或未指定 provider 时使用第一项。",
+      "description": "API 端点列表。resolveProviderById 解析失败或未指定 provider 时使用第一项。chat 与 embedding 共用此列表：embedding.provider 引用其中 id。",
       "items": { "$ref": "#/definitions/provider" },
       "default": []
+    },
+    "embedding": {
+      "$ref": "#/definitions/embeddingRef",
+      "description": "可选。与 contextCompression.embedding 二选一或并存：若两者都写，本字段优先。语义记忆 recall 的 model/dimensions；HTTP 与 providers 合并。"
+    },
+    "memory": {
+      "$ref": "#/definitions/memoryBudget",
+      "description": "可选。与 contextCompression.memory 合并：嵌套中的字段会覆盖此处及默认值（同名字段以 contextCompression.memory 为准）。"
+    },
+    "contextCompression": {
+      "type": "object",
+      "description": "推荐写法（与 woclaw.config.template.json 一致）：将 embedding 与 memory 预算放在同一分组。",
+      "additionalProperties": false,
+      "properties": {
+        "embedding": {
+          "$ref": "#/definitions/embeddingRef",
+          "description": "语义检索用的 embedding；HTTP 根地址与 apiKey 与 providers 中 provider 所指条目合并。"
+        },
+        "memory": {
+          "$ref": "#/definitions/memoryBudget",
+          "description": "三级记忆压缩；字段可只写部分，其余用默认。"
+        }
+      }
     },
     "gateway": {
       "type": "object",
@@ -148,6 +171,36 @@
     }
   },
   "definitions": {
+    "memoryBudget": {
+      "type": "object",
+      "description": "三级记忆压缩配置（token 预算驱动）。",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "是否启用上下文压缩。false 时 history 不做任何裁剪。",
+          "default": true
+        },
+        "tier1Budget": {
+          "type": "integer",
+          "minimum": 100,
+          "description": "Tier 1（近期原文）的 token 预算。超出时最老的 Exchange Block 降级为摘要并落盘。",
+          "default": 40000
+        },
+        "tier2Budget": {
+          "type": "integer",
+          "minimum": 100,
+          "description": "Tier 2（中期摘要）的 token 预算。超出时最老的摘要进一步极致压缩。",
+          "default": 8000
+        },
+        "tier3Budget": {
+          "type": "integer",
+          "minimum": 100,
+          "description": "Tier 3（长期极致压缩）的 token 预算。超出时最老条目从上下文移除（原文仍在磁盘）。",
+          "default": 3000
+        }
+      }
+    },
     "agentRole": {
       "type": "object",
       "additionalProperties": false,
@@ -160,6 +213,27 @@
         "provider": {
           "type": "string",
           "description": "可选。对应 providers[].id；省略则使用 providers[0]。"
+        }
+      }
+    },
+    "embeddingRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model"],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "description": "可选。对应 providers[].id；省略则使用 providers[0] 的 baseUrl 与 apiKey。"
+        },
+        "model": {
+          "type": "string",
+          "description": "Embedding 模型名（发往该 provider 的 OpenAI-compatible POST /v1/embeddings）。"
+        },
+        "dimensions": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "向量维度，须与所选模型一致。",
+          "default": 1024
         }
       }
     },

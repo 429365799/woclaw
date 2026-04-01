@@ -30,6 +30,12 @@ export const defaultConfig: WoclawConfig = {
       insecureSkipTlsVerify: false,
     },
   },
+  memory: {
+    enabled: true,
+    tier1Budget: 40_000,
+    tier2Budget: 8_000,
+    tier3Budget: 3_000,
+  },
   network: {},
   workspace: {},
   mcpServers: {},

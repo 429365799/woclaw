@@ -1,6 +1,14 @@
 import { join } from "path";
 import { homedir } from "os";
-import { configSchema, type WoclawConfig, type ProviderConfig } from "./schema.js";
+import { mkdir } from "fs/promises";
+import {
+  configSchema,
+  type WoclawConfig,
+  type ProviderConfig,
+  type EmbeddingRef,
+  type EmbeddingHttpConfig,
+  type MemoryConfigFile,
+} from "./schema.js";
 import { defaultConfig } from "./defaults.js";
 import { createLogger } from "../logging/logger.js";
 
@@ -10,6 +18,15 @@ const logger = createLogger("config");
 
 export function getWoclawDir(): string {
   return WOCLAW_DIR;
+}
+
+/** 临时文件统一目录（截图、工具产出等不应写入 workspace/skills 目录） */
+export function getWoclawTempDir(): string {
+  return join(WOCLAW_DIR, "temp");
+}
+
+export async function ensureWoclawTempDir(): Promise<void> {
+  await mkdir(getWoclawTempDir(), { recursive: true });
 }
 
 /** Resolve secret values: "env:VAR_NAME" -> process.env.VAR_NAME, otherwise return as-is */
@@ -57,6 +74,44 @@ export function resolveProviderById(
     return providers[0];
   }
   return found;
+}
+
+/** Merge embedding ref with shared provider entry (baseUrl + apiKey from providers[]) */
+export function resolveEmbeddingForHttp(
+  ref: EmbeddingRef,
+  providers: ProviderConfig[],
+): EmbeddingHttpConfig {
+  const p = resolveProviderById(ref.provider, providers);
+  return {
+    baseUrl: p.baseUrl,
+    apiKey: resolveSecret(p.apiKey),
+    model: ref.model,
+    dimensions: ref.dimensions,
+  };
+}
+
+/** 顶层 embedding 优先；否则使用 contextCompression.embedding（与 template 一致） */
+export function resolveEmbeddingRefFromConfig(
+  config: WoclawConfig,
+): EmbeddingRef | undefined {
+  if (config.embedding !== undefined) return config.embedding;
+  return config.contextCompression?.embedding;
+}
+
+/**
+ * 在已解析的 `memory`（含 Zod 默认）上叠加 `contextCompression.memory`。
+ * 仅写在 contextCompression 里时（与 template 一致）：用嵌套字段覆盖默认值。
+ * 若同时配置顶层 `memory` 与 `contextCompression.memory`，同名字段以后者为准。
+ */
+export function resolveMemoryFileFromConfig(config: WoclawConfig): MemoryConfigFile {
+  const base: MemoryConfigFile = { ...config.memory };
+  const extra = config.contextCompression?.memory;
+  if (!extra) return base;
+  if (extra.enabled !== undefined) base.enabled = extra.enabled;
+  if (extra.tier1Budget !== undefined) base.tier1Budget = extra.tier1Budget;
+  if (extra.tier2Budget !== undefined) base.tier2Budget = extra.tier2Budget;
+  if (extra.tier3Budget !== undefined) base.tier3Budget = extra.tier3Budget;
+  return base;
 }
 
 export async function loadConfig(

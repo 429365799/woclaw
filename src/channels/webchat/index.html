@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Woclaw — WebChat</title>
 <script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -236,6 +237,174 @@
   .skill-panel-body ul,.skill-panel-body ol { margin: 6px 0 10px; padding-left: 20px; }
   .skill-panel-body code { background: #222; padding: 2px 5px; border-radius: 4px; font-size: 13px; }
   .skill-panel-body pre { background: #111; padding: 10px; border-radius: 8px; overflow-x: auto; margin: 10px 0; }
+
+  .mermaid-wrap {
+    position: relative;
+    margin: 8px 0;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .mermaid-toolbar {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: flex;
+    gap: 6px;
+    z-index: 3;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    pointer-events: none;
+  }
+  .mermaid-wrap:hover .mermaid-toolbar {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .mermaid-btn {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    background: rgba(0, 0, 0, 0.55);
+    color: var(--text);
+  }
+  .mermaid-btn:hover {
+    background: rgba(249, 115, 22, 0.28);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .mermaid-diagram {
+    padding: 16px;
+    overflow-x: auto;
+  }
+  .mermaid-diagram svg { max-width: 100%; height: auto; display: block; }
+
+  .mermaid-fs-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    flex-direction: column;
+    padding: 56px 24px 24px;
+    background: rgba(0, 0, 0, 0.88);
+  }
+  .mermaid-fs-overlay.open { display: flex; }
+  .mermaid-fs-toolbar {
+    position: fixed;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10002;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(20, 20, 20, 0.95);
+    border: 1px solid var(--border);
+  }
+  .mermaid-fs-toolbar button {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    min-width: 36px;
+    height: 32px;
+    padding: 0 10px;
+    font-size: 16px;
+    cursor: pointer;
+    background: var(--surface);
+    color: var(--text);
+  }
+  .mermaid-fs-toolbar button:hover { border-color: var(--accent); color: #fff; }
+  .mermaid-fs-toolbar .mermaid-fs-hint {
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: 0 8px;
+    white-space: nowrap;
+  }
+  .mermaid-fs-inner {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow: auto;
+    cursor: default;
+    border-radius: var(--radius);
+    padding: 12px;
+  }
+  .mermaid-fs-zoom {
+    width: 100%;
+    transform-origin: top center;
+    transition: transform 0.08s ease-out;
+  }
+  .mermaid-fs-zoom svg {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    display: block;
+  }
+  .mermaid-fs-close {
+    position: fixed;
+    top: 16px;
+    right: 20px;
+    z-index: 10003;
+    border: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+    background: var(--border);
+    color: var(--text);
+  }
+  .mermaid-fs-close:hover { background: var(--accent); color: #fff; }
+
+  #sidebar-bottom {
+    flex-shrink: 0; border-top: 1px solid var(--border);
+    padding: 6px 0;
+  }
+  .sidebar-action {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 14px; cursor: pointer; font-size: 12px;
+    color: var(--text-muted); border: none; background: none;
+    width: 100%; text-align: left;
+  }
+  .sidebar-action:hover { background: rgba(255,255,255,0.04); color: var(--text); }
+
+  .system-panel {
+    width: 100%; max-width: 720px; max-height: 88vh;
+    display: flex; flex-direction: column;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: 0 16px 48px rgba(0,0,0,0.45);
+  }
+  .system-panel-header {
+    flex-shrink: 0; padding: 14px 18px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .system-panel-header h2 { font-size: 15px; font-weight: 600; }
+  .system-panel-actions { display: flex; gap: 8px; }
+  .system-panel-actions button {
+    border: none; padding: 6px 14px; border-radius: 6px; font-size: 13px; cursor: pointer; font-weight: 500;
+  }
+  #system-panel-save { background: var(--accent); color: #fff; }
+  #system-panel-save:hover { filter: brightness(1.1); }
+  #system-panel-close { background: var(--border); color: var(--text); }
+  #system-panel-close:hover { filter: brightness(1.15); }
+  .system-panel-body {
+    flex: 1; min-height: 0; padding: 16px 20px; display: flex; flex-direction: column;
+  }
+  .system-panel-body textarea {
+    flex: 1; width: 100%; min-height: 300px;
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    padding: 12px 14px; border-radius: 8px; font-size: 13px; font-family: monospace;
+    line-height: 1.55; resize: vertical;
+  }
+  .system-panel-body textarea:focus { outline: none; border-color: var(--accent); }
+  .system-panel-hint {
+    font-size: 11px; color: var(--text-muted); margin-top: 8px;
+  }
 </style>
 </head>
 <body>
@@ -249,6 +418,9 @@
     <button type="button" id="skills-refresh" title="刷新列表">↻</button>
   </div>
   <div id="skill-list" class="skill-list"></div>
+  <div id="sidebar-bottom">
+    <button type="button" class="sidebar-action" onclick="openSystemModal()">⚙ System Prompt</button>
+  </div>
 </div>
 
 <div id="main">
@@ -281,6 +453,33 @@
     </div>
     <div id="skill-panel-body" class="skill-panel-body"></div>
   </div>
+</div>
+
+<div id="system-overlay" class="overlay" aria-hidden="true">
+  <div class="system-panel" role="dialog" aria-labelledby="system-panel-title">
+    <div class="system-panel-header">
+      <h2 id="system-panel-title">System Prompt (SOUL.md)</h2>
+      <div class="system-panel-actions">
+        <button type="button" id="system-panel-save">保存</button>
+        <button type="button" id="system-panel-close">关闭</button>
+      </div>
+    </div>
+    <div class="system-panel-body">
+      <textarea id="system-editor" placeholder="在此编辑 Agent 的身份设定…"></textarea>
+      <div class="system-panel-hint">编辑内容保存到 ~/.woclaw/workspace/SOUL.md，下一轮对话自动生效。</div>
+    </div>
+  </div>
+</div>
+
+<div id="mermaid-fs-overlay" class="mermaid-fs-overlay" aria-hidden="true">
+  <button type="button" class="mermaid-fs-close" id="mermaid-fs-close" aria-label="关闭全屏">×</button>
+  <div class="mermaid-fs-toolbar" id="mermaid-fs-toolbar">
+    <button type="button" id="mermaid-fs-zoom-out" title="缩小">−</button>
+    <button type="button" id="mermaid-fs-zoom-reset" title="重置为占满宽度">100%</button>
+    <button type="button" id="mermaid-fs-zoom-in" title="放大">+</button>
+    <span class="mermaid-fs-hint">滚轮缩放</span>
+  </div>
+  <div id="mermaid-fs-inner" class="mermaid-fs-inner"></div>
 </div>
 
 <script>
@@ -437,7 +636,7 @@ function showThinking(state) {
   state.thinkingEl.className = 'msg thinking-anim';
   state.thinkingEl.innerHTML = '<span></span><span></span><span></span>';
   messagesEl.appendChild(state.thinkingEl);
-  scrollToBottom();
+  scrollToBottomIfPinned();
 }
 
 function hideThinking(state) {
@@ -460,21 +659,32 @@ function createCBlock(type, icon, title) {
   el.appendChild(header);
   el.appendChild(body);
   messagesEl.appendChild(el);
-  scrollToBottom();
+  scrollToBottomIfPinned();
   return { el, pre };
 }
 
-function addMessage(role, text) {
-  const el = document.createElement('div');
-  el.className = `msg ${role}`;
-  el.textContent = text;
-  messagesEl.appendChild(el);
-  scrollToBottom();
-  return el;
+/** 距底部 ≤100px 视为「跟随底部」，流式输出时仅在此情况下自动滚到底 */
+function scrollToBottomIfPinned() {
+  const el = messagesEl;
+  const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+  if (gap <= 100) {
+    el.scrollTop = el.scrollHeight;
+  }
 }
 
 function scrollToBottom() {
   messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function addMessage(role, text, scrollMode) {
+  const el = document.createElement('div');
+  el.className = `msg ${role}`;
+  el.textContent = text;
+  messagesEl.appendChild(el);
+  const mode = scrollMode ?? (role === 'assistant' ? 'ifPinned' : 'always');
+  if (mode === 'ifPinned') scrollToBottomIfPinned();
+  else scrollToBottom();
+  return el;
 }
 
 // ── skills (HTTP API) ──
@@ -645,7 +855,7 @@ function connect() {
             state.currentThinkingBlock = createCBlock('cthinking', '💭', '思考过程');
           }
           state.currentThinkingBlock.pre.textContent += delta;
-          scrollToBottom();
+          scrollToBottomIfPinned();
         }
       }
 
@@ -655,11 +865,11 @@ function connect() {
         if (isActive) {
           hideThinking(state);
           if (!state.currentAssistantEl) {
-            state.currentAssistantEl = addMessage('assistant', '');
+            state.currentAssistantEl = addMessage('assistant', '', 'ifPinned');
             state.currentAssistantEl.classList.add('streaming');
           }
           state.currentAssistantEl.textContent += delta;
-          scrollToBottom();
+          scrollToBottomIfPinned();
         } else if (state) {
           // buffer for background session: store in messagesHTML via a temp approach
           // We snapshot the current HTML when switching, so background deltas
@@ -712,6 +922,7 @@ function connect() {
             if (text) {
               state.currentAssistantEl.classList.remove('streaming');
               state.currentAssistantEl.innerHTML = marked.parse(text);
+              renderMermaidBlocks(state.currentAssistantEl).then(() => scrollToBottomIfPinned());
             } else {
               state.currentAssistantEl.remove();
             }
@@ -729,7 +940,7 @@ function connect() {
           hideThinking(errState);
           errState.isStreaming = false;
         }
-        addMessage('error', `Error: ${data.error.message}`);
+        addMessage('error', `Error: ${data.error.message}`, 'always');
         updateButtons(false);
       }
     } catch {}
@@ -818,6 +1029,197 @@ function handleKey(e) {
 
 inputEl.addEventListener('compositionstart', () => { imeComposing = true; });
 inputEl.addEventListener('compositionend', () => { imeComposing = false; });
+
+// ── system prompt modal ──
+const systemOverlay = document.getElementById('system-overlay');
+const systemEditor = document.getElementById('system-editor');
+const systemSaveBtn = document.getElementById('system-panel-save');
+const systemCloseBtn = document.getElementById('system-panel-close');
+
+async function openSystemModal() {
+  try {
+    const r = await fetch('/api/soul');
+    if (r.ok) {
+      const data = await r.json();
+      systemEditor.value = data.content || '';
+    } else {
+      systemEditor.value = '';
+    }
+  } catch {
+    systemEditor.value = '';
+  }
+  systemOverlay.classList.add('open');
+  systemOverlay.setAttribute('aria-hidden', 'false');
+  systemEditor.focus();
+}
+
+async function saveSystemPrompt() {
+  const content = systemEditor.value;
+  try {
+    const r = await fetch('/api/soul', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ content }),
+    });
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      alert(e.error || '保存失败');
+      return;
+    }
+    closeSystemOverlay();
+  } catch {
+    alert('保存失败');
+  }
+}
+
+function closeSystemOverlay() {
+  systemOverlay.classList.remove('open');
+  systemOverlay.setAttribute('aria-hidden', 'true');
+}
+
+systemSaveBtn.addEventListener('click', saveSystemPrompt);
+systemCloseBtn.addEventListener('click', closeSystemOverlay);
+systemOverlay.addEventListener('click', (e) => {
+  if (e.target === systemOverlay) closeSystemOverlay();
+});
+
+// ── mermaid rendering ──
+let mermaidReady = false;
+let mermaidCounter = 0;
+
+function initMermaid() {
+  if (typeof mermaid !== 'undefined' && !mermaidReady) {
+    mermaid.initialize({ startOnLoad: false, theme: 'dark' });
+    mermaidReady = true;
+  }
+}
+
+async function renderMermaidBlocks(container) {
+  initMermaid();
+  if (!mermaidReady) return;
+  const codes = container.querySelectorAll('pre code.language-mermaid');
+  for (const code of codes) {
+    const pre = code.parentElement;
+    const source = code.textContent;
+    try {
+      const id = 'mermaid-' + (++mermaidCounter);
+      const { svg } = await mermaid.render(id, source);
+      const wrap = document.createElement('div');
+      wrap.className = 'mermaid-wrap';
+      wrap._mermaidSource = source;
+
+      const toolbar = document.createElement('div');
+      toolbar.className = 'mermaid-toolbar';
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'mermaid-btn';
+      copyBtn.textContent = '复制';
+      copyBtn.title = '复制 mermaid 源码';
+      copyBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const t = wrap._mermaidSource || '';
+        navigator.clipboard.writeText(t).then(() => {
+          copyBtn.textContent = '已复制';
+          setTimeout(() => { copyBtn.textContent = '复制'; }, 1500);
+        }).catch(() => alert('复制失败'));
+      });
+
+      const fsBtn = document.createElement('button');
+      fsBtn.type = 'button';
+      fsBtn.className = 'mermaid-btn';
+      fsBtn.textContent = '全屏';
+      fsBtn.title = '全屏查看图表';
+      fsBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        openMermaidFullscreen(wrap);
+      });
+
+      toolbar.appendChild(copyBtn);
+      toolbar.appendChild(fsBtn);
+
+      const diagram = document.createElement('div');
+      diagram.className = 'mermaid-diagram';
+      diagram.innerHTML = svg;
+
+      wrap.appendChild(toolbar);
+      wrap.appendChild(diagram);
+      pre.replaceWith(wrap);
+    } catch {
+      // keep original code block on render failure
+    }
+  }
+}
+
+let mermaidFsScale = 1;
+
+function applyMermaidFsScale() {
+  const zoom = document.getElementById('mermaid-fs-zoom');
+  if (zoom) zoom.style.transform = `scale(${mermaidFsScale})`;
+}
+
+function setMermaidFsScale(next) {
+  mermaidFsScale = Math.min(4, Math.max(0.25, next));
+  applyMermaidFsScale();
+}
+
+function openMermaidFullscreen(wrap) {
+  const overlay = document.getElementById('mermaid-fs-overlay');
+  const inner = document.getElementById('mermaid-fs-inner');
+  const diagram = wrap.querySelector('.mermaid-diagram');
+  if (!overlay || !inner || !diagram) return;
+  inner.innerHTML = '';
+  const zoom = document.createElement('div');
+  zoom.id = 'mermaid-fs-zoom';
+  zoom.className = 'mermaid-fs-zoom';
+  zoom.innerHTML = diagram.innerHTML;
+  inner.appendChild(zoom);
+  mermaidFsScale = 1;
+  applyMermaidFsScale();
+  overlay.classList.add('open');
+  overlay.setAttribute('aria-hidden', 'false');
+}
+
+function closeMermaidFullscreen() {
+  const overlay = document.getElementById('mermaid-fs-overlay');
+  const inner = document.getElementById('mermaid-fs-inner');
+  if (!overlay) return;
+  overlay.classList.remove('open');
+  overlay.setAttribute('aria-hidden', 'true');
+  if (inner) inner.innerHTML = '';
+}
+
+document.getElementById('mermaid-fs-close')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  closeMermaidFullscreen();
+});
+document.getElementById('mermaid-fs-overlay')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeMermaidFullscreen();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeMermaidFullscreen();
+});
+
+document.getElementById('mermaid-fs-zoom-in')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setMermaidFsScale(mermaidFsScale + 0.15);
+});
+document.getElementById('mermaid-fs-zoom-out')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setMermaidFsScale(mermaidFsScale - 0.15);
+});
+document.getElementById('mermaid-fs-zoom-reset')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setMermaidFsScale(1);
+});
+
+document.getElementById('mermaid-fs-inner')?.addEventListener('wheel', (e) => {
+  const overlay = document.getElementById('mermaid-fs-overlay');
+  if (!overlay?.classList.contains('open')) return;
+  e.preventDefault();
+  const delta = e.deltaY > 0 ? -0.08 : 0.08;
+  setMermaidFsScale(mermaidFsScale + delta);
+}, { passive: false });
 
 connect();
 fetchSkills();

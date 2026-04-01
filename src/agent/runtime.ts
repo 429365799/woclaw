@@ -9,6 +9,12 @@ import { loadWorkspacePrompts } from "../workspace/index.js";
 import { loadSkills, type Skill } from "../skills/loader.js";
 import type { Session, ChatMessage } from "../gateway/session.js";
 import { appendHistory } from "../gateway/session.js";
+import {
+  MemoryManager,
+  createRecallMemoryExecutor,
+  recallMemoryToolDef,
+  type MemoryConfig,
+} from "./memory/index.js";
 
 export type RuntimeChunk =
   | { type: "text"; content: string }
@@ -29,6 +35,7 @@ export interface RuntimeOptions {
   mode?: "master" | "sub-agent";
   allowedCommands?: string[];
   mcpInstructions?: Array<{ serverName: string; instructions: string }>;
+  memory?: Partial<MemoryConfig>;
 }
 
 export async function createAgentRuntime(
@@ -41,12 +48,19 @@ export async function createAgentRuntime(
   const tools = options?.tools ?? createSubAgentToolRegistry({
     allowedCommands: options?.allowedCommands,
   });
+  const mode = options?.mode ?? "master";
+  const memoryManager = new MemoryManager(options?.memory);
 
   const mcpInstructions = options?.mcpInstructions;
+  const recallExecutor = createRecallMemoryExecutor((sessionId, query, topK) =>
+    memoryManager.recall(sessionId, query, topK),
+  );
+  const runtimeTools: ToolRegistry =
+    mode === "master" ? createRuntimeTools(tools, recallExecutor) : tools;
 
   return {
     async *run(session: Session, signal?: AbortSignal): AsyncIterable<RuntimeChunk> {
-      const systemPrompt = await buildSystemPrompt(mcpInstructions);
+      const systemPrompt = await buildSystemPrompt(mcpInstructions, session.channel);
       let loopCount = 0;
       const toolCallCounts = new Map<string, number>();
       let consecutiveFailures = 0;
@@ -54,7 +68,9 @@ export async function createAgentRuntime(
       while (loopCount < MAX_TOOL_LOOPS) {
         loopCount++;
 
-        const messages = buildMessages(systemPrompt, session.history);
+        await memoryManager.checkAndCompress(session, adapter, signal);
+        const contextHistory = memoryManager.getContextHistory(session);
+        const messages = buildMessages(systemPrompt, contextHistory);
         let fullText = "";
         const pendingToolCalls: Array<{
           id: string;
@@ -64,7 +80,7 @@ export async function createAgentRuntime(
 
         for await (const chunk of adapter.chat({
           messages,
-          tools: tools.definitions,
+          tools: runtimeTools.definitions,
           signal,
         })) {
           if (chunk.type === "thinking") {
@@ -108,6 +124,9 @@ export async function createAgentRuntime(
             } catch {
               args = { raw: tc.arguments };
             }
+            if (tc.name === "recall_memory") {
+              args = { ...args, sessionId: session.id };
+            }
 
             const toolKey = `${tc.name}:${JSON.stringify(args)}`;
             const callCount = (toolCallCounts.get(toolKey) ?? 0) + 1;
@@ -122,7 +141,7 @@ export async function createAgentRuntime(
               result = `[已停止] 已连续失败 ${MAX_CONSECUTIVE_FAILURES} 次，停止继续尝试。请换一种方式或直接告知用户无法完成该操作。`;
               skipped = true;
             } else {
-              result = await tools.execute(tc.name, args);
+              result = await runtimeTools.execute(tc.name, args);
             }
 
             return { tc, result, skipped };
@@ -156,8 +175,34 @@ export async function createAgentRuntime(
   };
 }
 
+function createRuntimeTools(
+  base: ToolRegistry,
+  recallExec: (args: Record<string, unknown>) => Promise<string>,
+): ToolRegistry {
+  const hasRecall = base.definitions.some(
+    (d) => d.function.name === recallMemoryToolDef.function.name,
+  );
+  const definitions = hasRecall
+    ? base.definitions
+    : [...base.definitions, recallMemoryToolDef];
+
+  return {
+    definitions,
+    async execute(name: string, args: Record<string, unknown>): Promise<string> {
+      if (name === recallMemoryToolDef.function.name) {
+        return recallExec(args);
+      }
+      return base.execute(name, args);
+    },
+    async shutdown(): Promise<void> {
+      await base.shutdown();
+    },
+  };
+}
+
 async function buildSystemPrompt(
   mcpInstructions?: Array<{ serverName: string; instructions: string }>,
+  channel?: string,
 ): Promise<string> {
   const parts: string[] = [];
 
@@ -199,7 +244,33 @@ async function buildSystemPrompt(
     }
   }
 
+  if (channel) {
+    parts.push(buildChannelCapabilities(channel));
+  }
+
   return parts.join("\n");
+}
+
+function buildChannelCapabilities(channel: string): string {
+  switch (channel) {
+    case "webchat":
+      return (
+        "\n## 客户端能力\n\n" +
+        "当前用户通过 WebChat 访问，客户端支持以下富文本渲染：\n" +
+        "- Markdown（标题、列表、代码块、表格等）\n" +
+        "- Mermaid 图表（流程图、时序图、甘特图、类图、状态图、饼图等）\n\n" +
+        "当需要绘制流程图、架构图、时序图等可视化内容时，请优先使用 mermaid 语法。\n" +
+        "示例：\n```mermaid\nflowchart LR\n  A --> B --> C\n```"
+      );
+    case "telegram":
+      return (
+        "\n## 客户端能力\n\n" +
+        "当前用户通过 Telegram 访问，客户端仅支持纯文本和基础 Markdown 格式。\n" +
+        "不支持 Mermaid 图表渲染，请用文字描述流程和架构，避免使用 mermaid 代码块。"
+      );
+    default:
+      return "";
+  }
 }
 
 function isToolResultFailure(result: string): boolean {

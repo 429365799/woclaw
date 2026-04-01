@@ -20,11 +20,13 @@ export interface Session {
   parentSessionId?: string;
   agentType?: string;
   title?: string;
+  channel?: string;
 }
 
 export interface CreateSessionOptions {
   parentSessionId?: string;
   agentType?: string;
+  channel?: string;
 }
 
 const sessions = new Map<string, Session>();
@@ -36,6 +38,7 @@ export function createSession(options?: CreateSessionOptions): Session {
     history: [],
     parentSessionId: options?.parentSessionId,
     agentType: options?.agentType,
+    channel: options?.channel,
   };
   sessions.set(session.id, session);
   return session;

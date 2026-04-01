@@ -3,6 +3,7 @@ import type { AgentRuntime } from "../../agent/runtime.js";
 import { createRouter, type ClientData } from "../../gateway/router.js";
 import { createWebSocketHandler, serveWebChat } from "./handler.js";
 import { handleSkillsHttp } from "./skills-http.js";
+import { handleSoulHttp } from "./soul-http.js";
 import type { Channel, ChannelBridge } from "../channel.js";
 
 export class WebChatChannel implements Channel {
@@ -53,6 +54,9 @@ export class WebChatChannel implements Channel {
 
         const skillsRes = await handleSkillsHttp(req);
         if (skillsRes) return skillsRes;
+
+        const soulRes = await handleSoulHttp(req);
+        if (soulRes) return soulRes;
 
         return new Response("Not Found", { status: 404 });
       },
