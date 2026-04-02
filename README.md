@@ -1,173 +1,102 @@
-# 🦞 Woclaw — Personal AI Agent OS
+# Woclaw
 
-A personal AI assistant platform inspired by [OpenClaw](https://github.com/openclaw/openclaw). Gateway + Agent Runtime + Skills, built with Bun + TypeScript.
+**Your personal AI agent stack** — a Bun + TypeScript runtime with a Gateway, WebSocket routing, ReAct-style agents, skills, and MCP tools. Inspired by [OpenClaw](https://github.com/openclaw/openclaw).
 
-## Quick Start
+[简体中文](README.zh-CN.md)
+
+### Standout: skills that grow with you
+
+Drop folders under `~/.woclaw/workspace/skills/` or let the agent call **`save_workspace_skill`** to persist playbooks and lessons learned. New skills are picked up from the workspace (WebChat sidebar lists them) — no redeploy — so your **experience library** compounds over time, especially alongside optional **memory / context compression**.
+
+---
+
+## What works today
+
+- **Gateway** — HTTP + WebSocket (`bun run src/index.ts gateway`), WebChat at `http://127.0.0.1:10045/` by default
+- **Agent runtime** — OpenAI- or Anthropic-compatible APIs; tool loop with builtins + **MCP** (stdio / HTTP)
+- **Channels** — WebChat; **Telegram** bot (opt-in via config)
+- **Workspace & skills** — `AGENTS.md`, `SOUL.md`, `TOOLS.md`, and auto-scanned `skills/*/SKILL.md`; **`save_workspace_skill`** to write skills from chat so capabilities accumulate
+- **CLI** — `gateway`, `agent`, `config`, `onboard`, `channel test`, gateway daemon helpers (`start` / `stop` / …)
+- **Config** — Typed JSON at `~/.woclaw/woclaw.json`, plus **[JSON Schema](woclaw.schema.json)** and **[template](woclaw.config.template.json)**
+- **Memory / context** — Optional embedding + tiered memory budgets (`contextCompression`, `memory`)
+
+## Screenshots
+
+**Main flow** — WebChat: tools, reasoning, and dispatch in one thread.
+
+![Main flow — WebChat](images/main.png)
+
+**Sub-agent run** — Browser (or other) sub-agent steps, commands, and inline capture.
+
+![Sub-agent execution](images/subagent.png)
+
+**Execution result** — Structured output and rich cards from tool runs.
+
+![Execution result](images/result.png)
+
+## What might come next
+
+More channel adapters, stronger multi-agent orchestration, richer control-plane UX, and polish for self-hosted / production setups — follow the repo and [`openspec/`](openspec/) for evolving contracts.
+
+## Install & run
 
 ```bash
-# Install dependencies
+git clone https://github.com/429365799/woclaw.git && cd woclaw
 bun install
-
-# Run onboarding
 bun run src/index.ts onboard
+```
 
-# Set your API key
+Set an API key (match your provider in config):
+
+```bash
 export OPENAI_API_KEY="sk-..."
 # or: export ANTHROPIC_API_KEY="sk-ant-..."
+```
 
-# Choose a model (optional, defaults to gpt-4o)
+Optional model override:
+
+```bash
 bun run src/index.ts config set agent.model "gpt-4o"
+```
 
-# Start the Gateway
+Start:
+
+```bash
 bun run src/index.ts gateway
+# or: bun run dev
+# custom port: bun run src/index.ts gateway --port 3000
 ```
 
-Open http://127.0.0.1:10045/ to use WebChat.
+Global CLI after `bun link` or `npm link`: `woclaw gateway`, `woclaw config …`, etc.
 
-## CLI Commands
+## Configuration (cheat sheet)
 
-| Command | Description |
-|---------|-------------|
-| `woclaw gateway` | Start the Gateway (HTTP + WebSocket) |
-| `woclaw gateway --port 3000` | Start on a custom port |
-| `woclaw gateway --verbose` | Enable verbose logging |
-| `woclaw agent -m "hello"` | Send a message to the Agent |
-| `woclaw config set <key> <value>` | Set a config value |
-| `woclaw config get <key>` | Get a config value |
-| `woclaw config list` | List all config |
-| `woclaw onboard` | Set up workspace and config |
+| Area | What it does |
+|------|----------------|
+| `agent.model` | Default chat model id |
+| `agents` | Per-role models / `provider` id (e.g. `master`, `default`) |
+| `providers[]` | `baseUrl`, `apiKey` (`env:VAR` or literal), `style`: `openai` \| `anthropic` |
+| `gateway` | `port`, `bind`: `loopback` \| `all`, `verbose` |
+| `channels.webchat` | `enabled` |
+| `channels.telegram` | `enabled`, `botToken`, `allowedUserIds`, `allowedChatIds`, TLS skip option |
+| `mcpServers` | Named servers: `stdio` (`command`, `args`, `env`) or `http` (`url`) |
+| `contextCompression` | `embedding` (provider ref + model + dimensions), `memory` tiers |
+| `memory` | Top-level memory defaults (if not only under `contextCompression`) |
+| `embedding` | Optional top-level embedding ref (overrides compression block when set) |
+| `network.proxy` | Optional HTTP(S) proxy URL |
+| `workspace.path` | Override default workspace directory |
 
-## Configuration
+**Files & dirs:** config `~/.woclaw/woclaw.json`; runtime temp dir **`~/.woclaw/temp/`** (created on gateway start) — use it for screenshots and tool scratch, not random paths under skills.
 
-Config file: `~/.woclaw/woclaw.json`
+**Env vars (typical):** `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `TELEGRAM_BOT_TOKEN` when referenced as `env:…` in config.
 
-Gateway 启动时会确保存在 **`~/.woclaw/temp/`**，作为临时文件（截图、工具中间产物等）的统一目录；勿往 `workspace/skills` 等路径随意落盘临时文件。代码侧可使用 `getWoclawTempDir()`（见 `src/config/loader.ts`）。
+## Scripts
 
-仓库根目录提供完整 **[JSON Schema](woclaw.schema.json)** 与 **[配置模板](woclaw.config.template.json)**（可复制到上述路径；若需编辑器校验，可把 `woclaw.schema.json` 一并放到 `~/.woclaw/` 并把模板里的 `$schema` 改为 `"woclaw.schema.json"`）。
-
-```json
-{
-  "agent": {
-    "model": "gpt-4o"
-  },
-  "providers": [
-    {
-      "id": "openai",
-      "baseUrl": "https://api.openai.com",
-      "apiKey": "env:OPENAI_API_KEY",
-      "style": "openai"
-    }
-  ],
-  "gateway": {
-    "port": 10045,
-    "bind": "loopback",
-    "verbose": false
-  },
-  "mcpServers": {}
-}
-```
-
-**MCP (`mcpServers`):** 可选。键名为逻辑名；每个值为 `transport: "stdio"` 或 `transport: "http"` 之一（与 [woclaw.schema.json](woclaw.schema.json) / 运行时 Zod 一致）。`gateway` 启动时会尝试连接；失败仅告警，不阻止网关启动。模板 [woclaw.config.template.json](woclaw.config.template.json) 中含 `"mcpServers": {}`，可按需增删条目。
-
-Stdio 示例（子进程 + MCP SDK）：
-
-```json
-"mcpServers": {
-  "filesystem": {
-    "transport": "stdio",
-    "command": "npx",
-    "args": ["-y", "@modelcontextprotocol/server-filesystem", "/absolute/path/to/allowed/root"],
-    "env": { "FOO": "bar" }
-  }
-}
-```
-
-HTTP(S) 示例（Streamable HTTP，必要时客户端会回退 SSE）：
-
-```json
-"mcpServers": {
-  "remote": {
-    "transport": "http",
-    "url": "http://127.0.0.1:3333/mcp"
-  }
-}
-```
-
-**Providers:** The first entry in `providers` is used. You can point to local or third-party APIs:
-
-- **style `openai`** — OpenAI-compatible API (`POST /v1/chat/completions`, SSE stream).
-- **style `anthropic`** — Anthropic-compatible API (`POST /v1/messages`, SSE stream).
-
-**apiKey:** Use `"env:VAR_NAME"` to read the key from `process.env.VAR_NAME`, or put the key string directly (not recommended for shared configs).
-
-Example — local LM Studio (uses `/v1/messages`, so use `anthropic` style):
-
-```json
-"providers": [
-  {
-    "baseUrl": "http://127.0.0.1:1234",
-    "apiKey": "sk-local",
-    "style": "anthropic"
-  }
-]
-```
-
-Example — local OpenAI-style API:
-
-```json
-"providers": [
-  {
-    "baseUrl": "http://localhost:8080",
-    "apiKey": "env:LOCAL_API_KEY",
-    "style": "openai"
-  }
-]
-```
-
-## Environment Variables
-
-| Variable | Description |
-|----------|-------------|
-| `OPENAI_API_KEY` | Used when provider has `"apiKey": "env:OPENAI_API_KEY"` |
-| `ANTHROPIC_API_KEY` | Used when provider has `"apiKey": "env:ANTHROPIC_API_KEY"` |
-
-## Workspace
-
-Agent behavior is customized via files in `~/.woclaw/workspace/`:
-
-| File | Purpose |
-|------|---------|
-| `AGENTS.md` | Agent behavior instructions |
-| `SOUL.md` | Agent identity / personality |
-| `TOOLS.md` | Tool usage guidelines |
-| `skills/<name>/SKILL.md` | Skills (loaded automatically) |
-
-## Architecture
-
-```
-Client (WebChat / CLI)
-       │
-       ▼
-┌─────────────────────┐
-│   Gateway (WS)      │ ← Bun.serve() HTTP + WebSocket
-│   Session Manager    │
-│   Message Router     │
-└──────────┬──────────┘
-           │
-           ▼
-┌─────────────────────┐
-│   Agent Runtime     │ ← ReAct loop: prompt → LLM → tools → response
-│   Model Adapters    │   OpenAI / Anthropic
-│   Tool Registry     │   builtin + MCP（可扩展）
-└─────────────────────┘
-```
-
-## Supported Models
-
-Model name is set in `agent.model`; the API shape is determined by the active provider’s `style`:
-
-- **openai style:** `gpt-4o`, `gpt-4o-mini`, `o1`, or your backend’s model id.
-- **anthropic style:** `claude-sonnet-4-20250514`, `claude-opus-4-0-20250514`, etc.
+| Script | Command |
+|--------|---------|
+| Dev gateway | `bun run dev` |
+| Typecheck | `bun run typecheck` |
+| Tests | `bun test` |
 
 ## License
 
