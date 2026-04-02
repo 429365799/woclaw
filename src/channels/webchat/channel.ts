@@ -4,6 +4,7 @@ import { createRouter, type ClientData } from "../../gateway/router.js";
 import { createWebSocketHandler, serveWebChat } from "./handler.js";
 import { handleSkillsHttp } from "./skills-http.js";
 import { handleSoulHttp } from "./soul-http.js";
+import { handleTempFileHttp } from "./temp-http.js";
 import type { Channel, ChannelBridge } from "../channel.js";
 
 export class WebChatChannel implements Channel {
@@ -51,6 +52,9 @@ export class WebChatChannel implements Channel {
         if (url.pathname === "/" || url.pathname === "/index.html") {
           return serveWebChat();
         }
+
+        const tempRes = handleTempFileHttp(req);
+        if (tempRes) return tempRes;
 
         const skillsRes = await handleSkillsHttp(req);
         if (skillsRes) return skillsRes;

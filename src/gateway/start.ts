@@ -7,7 +7,7 @@ import {
 } from "../config/index.js";
 import { createAgentStack, type AgentStack } from "../bootstrap/master-agent.js";
 import { createChannelBridge } from "../channels/bridge.js";
-import { setDispatchTracker } from "../agent/tools/dispatch.js";
+import { setDispatchTracker, setDispatchConfig } from "../agent/tools/dispatch.js";
 import { ChannelManager } from "../channels/manager.js";
 import { WebChatChannel } from "../channels/webchat/channel.js";
 import { TelegramChannel } from "../channels/telegram/channel.js";
@@ -93,6 +93,12 @@ export async function startGateway(
   const tracker = new RuntimeTracker();
   setDispatchTracker(tracker);
 
+  const masterConfig = config.agents.master ?? config.agents.default;
+  const providers =
+    config.providers.length > 0 ? config.providers : defaultConfig.providers;
+  const dispatchProvider = resolveProviderById(masterConfig.provider, providers);
+  setDispatchConfig({ modelId: masterConfig.model, provider: dispatchProvider });
+
   let stack: AgentStack;
   try {
     stack = await createAgentStack(config);
@@ -164,10 +170,6 @@ export async function startGateway(
     },
   });
 
-  const masterConfig = config.agents.master ?? config.agents.default;
-  const providers =
-    config.providers.length > 0 ? config.providers : defaultConfig.providers;
-  const provider = resolveProviderById(masterConfig.provider, providers);
   const host = config.gateway.bind === "loopback" ? "127.0.0.1" : "0.0.0.0";
 
   logger.info("gateway started", { channels: manager.listNames(), host });
@@ -178,8 +180,8 @@ export async function startGateway(
     });
   }
   logger.info("model selected", { model: masterConfig.model });
-  if (provider) {
-    logger.info("provider selected", { baseUrl: provider.baseUrl, style: provider.style });
+  if (dispatchProvider) {
+    logger.info("provider selected", { baseUrl: dispatchProvider.baseUrl, style: dispatchProvider.style });
   }
 
   const mcpNames = stack.mcpManager.getConnectedNames();

@@ -1,6 +1,10 @@
+import { join } from "path";
+import { randomUUID } from "crypto";
+import { mkdir } from "fs/promises";
 import type { ToolProvider, ToolEntry } from "../agent/tools/provider.js";
 import type { ToolDefinition } from "../agent/models.js";
 import type { McpClientManager, McpServerConfig } from "./client-manager.js";
+import { getWoclawTempDir } from "../config/index.js";
 
 export class McpProvider implements ToolProvider {
   name: string;
@@ -89,11 +93,21 @@ export class McpProvider implements ToolProvider {
         return "";
       }
 
-      const textParts = content
-        .filter((c): c is { type: "text"; text: string } => c.type === "text")
-        .map((c) => c.text);
+      const parts: string[] = [];
 
-      const output = textParts.join("\n");
+      for (const block of content) {
+        if (block.type === "text") {
+          parts.push((block as { type: "text"; text: string }).text);
+        } else if (block.type === "image") {
+          const img = block as { type: "image"; data: string; mimeType: string };
+          const saved = await this.saveImageToTemp(img.data, img.mimeType);
+          if (saved) {
+            parts.push(`![screenshot](/temp/${saved})`);
+          }
+        }
+      }
+
+      const output = parts.join("\n");
 
       if (result.isError) {
         return `Error: ${output}`;
@@ -102,6 +116,31 @@ export class McpProvider implements ToolProvider {
       return output || JSON.stringify(content);
     } catch (err) {
       return `Error calling MCP tool "${originalName}": ${(err as Error).message}`;
+    }
+  }
+
+  private async saveImageToTemp(
+    base64Data: string,
+    mimeType: string,
+  ): Promise<string | null> {
+    const extMap: Record<string, string> = {
+      "image/png": ".png",
+      "image/jpeg": ".jpg",
+      "image/gif": ".gif",
+      "image/webp": ".webp",
+    };
+    const ext = extMap[mimeType] ?? ".png";
+    const filename = `screenshot-${randomUUID().slice(0, 8)}${ext}`;
+    const tempDir = getWoclawTempDir();
+
+    try {
+      await mkdir(tempDir, { recursive: true });
+      const filePath = join(tempDir, filename);
+      const buffer = Buffer.from(base64Data, "base64");
+      await Bun.write(filePath, buffer);
+      return filename;
+    } catch {
+      return null;
     }
   }
 

@@ -105,6 +105,39 @@ export function createRouter(agent: AgentRuntime) {
                 method: Methods.CHAT_USAGE,
                 params: { sessionId, inputTokens: chunk.inputTokens, outputTokens: chunk.outputTokens },
               } as unknown as WsResponse);
+            } else if (chunk.type === "subagent_start") {
+              send(ws, {
+                method: Methods.SUBAGENT_START,
+                params: { sessionId, subAgentId: chunk.subAgentId, type: chunk.agentType, task: chunk.task },
+              } as unknown as WsResponse);
+            } else if (chunk.type === "subagent_chunk") {
+              const inner = chunk.chunk;
+              if (inner.type === "thinking") {
+                send(ws, {
+                  method: Methods.SUBAGENT_THINKING,
+                  params: { sessionId, subAgentId: chunk.subAgentId, delta: inner.content },
+                } as unknown as WsResponse);
+              } else if (inner.type === "text") {
+                send(ws, {
+                  method: Methods.SUBAGENT_STREAM,
+                  params: { sessionId, subAgentId: chunk.subAgentId, delta: inner.content },
+                } as unknown as WsResponse);
+              } else if (inner.type === "tool_call") {
+                send(ws, {
+                  method: Methods.SUBAGENT_TOOL_CALL,
+                  params: { sessionId, subAgentId: chunk.subAgentId, name: inner.name, arguments: inner.arguments },
+                } as unknown as WsResponse);
+              } else if (inner.type === "tool_result") {
+                send(ws, {
+                  method: Methods.SUBAGENT_TOOL_RESULT,
+                  params: { sessionId, subAgentId: chunk.subAgentId, name: inner.name, result: inner.result },
+                } as unknown as WsResponse);
+              }
+            } else if (chunk.type === "subagent_done") {
+              send(ws, {
+                method: Methods.SUBAGENT_DONE,
+                params: { sessionId, subAgentId: chunk.subAgentId, ...(chunk.summary ? { summary: chunk.summary } : {}) },
+              } as unknown as WsResponse);
             }
           }
 

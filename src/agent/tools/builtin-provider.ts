@@ -29,7 +29,7 @@ export class BuiltinProvider implements ToolProvider {
     if (mode === "master") {
       this.tools.push({
         definition: dispatchAgentToolDef,
-        execute: executeDispatch,
+        execute: async (args) => executeDispatch(args),
       });
       this.tools.push({
         definition: saveWorkspaceSkillToolDef,

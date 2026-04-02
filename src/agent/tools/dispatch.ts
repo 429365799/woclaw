@@ -1,12 +1,31 @@
+import { randomUUID } from "crypto";
 import type { ToolDefinition } from "../models.js";
 import { listSubAgents, getSubAgent } from "../sub-agents/index.js";
+import {
+  createAgentRuntime,
+  type RuntimeChunk,
+  type BaseRuntimeChunk,
+} from "../runtime.js";
+import { createSubAgentToolRegistry } from "./index.js";
 import { createSession, appendHistory } from "../../gateway/session.js";
 import type { RuntimeTracker } from "../../gateway/tracker.js";
+import type { ProviderConfig } from "../../config/index.js";
 
 let _tracker: RuntimeTracker | undefined;
 
 export function setDispatchTracker(tracker: RuntimeTracker): void {
   _tracker = tracker;
+}
+
+interface DispatchConfig {
+  modelId: string;
+  provider: ProviderConfig;
+}
+
+let _dispatchConfig: DispatchConfig | undefined;
+
+export function setDispatchConfig(config: DispatchConfig): void {
+  _dispatchConfig = config;
 }
 
 export function extractSummary(text: string): string {
@@ -73,15 +92,26 @@ export interface DispatchArgs {
   masterSessionId?: string;
 }
 
-export async function runSubAgent(
+async function* runSubAgent(
   type: string,
   task: string,
   context: string | undefined,
   masterSessionId: string,
-  _config?: unknown,
-): Promise<string> {
+): AsyncGenerator<RuntimeChunk, string> {
+  const subAgentId = randomUUID().slice(0, 8);
   const def = getSubAgent(type);
-  if (!def) return `Error: Unknown sub-agent type: ${type}`;
+
+  if (!def) {
+    yield { type: "subagent_start", subAgentId, agentType: type, task };
+    yield { type: "subagent_done", subAgentId, summary: `Error: Unknown sub-agent type: ${type}` };
+    return `Error: Unknown sub-agent type: ${type}`;
+  }
+
+  if (!_dispatchConfig) {
+    yield { type: "subagent_start", subAgentId, agentType: type, task };
+    yield { type: "subagent_done", subAgentId, summary: "Error: dispatch config not initialized" };
+    return "Error: dispatch config not initialized";
+  }
 
   const session = createSession({
     parentSessionId: masterSessionId,
@@ -98,20 +128,103 @@ export async function runSubAgent(
   const userMessage = context ? `${context}\n\n任务: ${task}` : task;
   appendHistory(session.id, { role: "user", content: userMessage });
 
+  yield { type: "subagent_start", subAgentId, agentType: type, task };
+
+  let fullText = "";
   try {
-    // Full sub-agent execution requires LLM adapter; placeholder for integration
-    const result = `[Sub-agent ${type}] Session ${session.id} created for task: ${task}`;
+    const systemPrompt = typeof def.systemPrompt === "function"
+      ? await def.systemPrompt()
+      : def.systemPrompt;
+
+    const tools = createSubAgentToolRegistry({
+      allowedCommands: def.allowedCommands,
+    });
+
+    const subRuntime = await createAgentRuntime(
+      _dispatchConfig.modelId,
+      _dispatchConfig.provider,
+      {
+        mode: "sub-agent",
+        tools,
+        allowedCommands: def.allowedCommands,
+        systemPromptOverride: systemPrompt,
+      },
+    );
+
+    for await (const chunk of subRuntime.run(session)) {
+      if (chunk.type === "text") {
+        fullText += chunk.content;
+      }
+      yield {
+        type: "subagent_chunk",
+        subAgentId,
+        chunk: chunk as BaseRuntimeChunk,
+      };
+    }
+
+    const summary = extractSummary(fullText) || fullText;
     if (runId) _tracker?.endRun(runId, "completed");
-    return result;
+    yield { type: "subagent_done", subAgentId, summary };
+    return summary;
   } catch (e) {
-    if (runId) _tracker?.endRun(runId, "errored", (e as Error).message);
-    throw e;
+    const errorMsg = (e as Error).message ?? String(e);
+    if (runId) _tracker?.endRun(runId, "errored", errorMsg);
+    yield { type: "subagent_done", subAgentId, summary: `Error: ${errorMsg}` };
+    return `Error: ${errorMsg}`;
   }
 }
 
-export async function executeDispatch(
+async function* mergeGenerators(
+  gens: AsyncGenerator<RuntimeChunk, string>[],
+): AsyncGenerator<RuntimeChunk, string> {
+  if (gens.length === 0) return "";
+  if (gens.length === 1) return yield* gens[0];
+
+  type IterState = {
+    iter: AsyncIterator<RuntimeChunk, string>;
+    idx: number;
+    done: boolean;
+    result: string;
+    pending?: Promise<{ idx: number; iterResult: IteratorResult<RuntimeChunk, string> }>;
+  };
+
+  const states: IterState[] = gens.map((g, idx) => ({
+    iter: g[Symbol.asyncIterator](),
+    idx,
+    done: false,
+    result: "",
+  }));
+
+  function startNext(s: IterState) {
+    if (s.done) return;
+    s.pending = s.iter.next().then((iterResult) => ({ idx: s.idx, iterResult }));
+  }
+
+  for (const s of states) startNext(s);
+
+  while (states.some((s) => !s.done)) {
+    const active = states.filter((s) => !s.done && s.pending);
+    if (active.length === 0) break;
+
+    const { idx, iterResult } = await Promise.race(active.map((s) => s.pending!));
+    const state = states[idx];
+
+    if (iterResult.done) {
+      state.done = true;
+      state.result = iterResult.value;
+      state.pending = undefined;
+    } else {
+      yield iterResult.value;
+      startNext(state);
+    }
+  }
+
+  return states.map((s) => s.result).join("\n\n---\n\n");
+}
+
+export async function* executeDispatch(
   args: Record<string, unknown>,
-): Promise<string> {
+): AsyncGenerator<RuntimeChunk, string> {
   const agents = args.agents as Array<{ type: string; task: string }> | undefined;
 
   if (!agents || !Array.isArray(agents)) {
@@ -131,9 +244,9 @@ export async function executeDispatch(
   const masterSessionId = (args.masterSessionId as string) ?? "unknown";
   const context = args.context as string | undefined;
 
-  const results = await Promise.all(
-    agents.map((a) => runSubAgent(a.type, a.task, context, masterSessionId)),
+  const gens = agents.map((a) =>
+    runSubAgent(a.type, a.task, context, masterSessionId),
   );
 
-  return results.join("\n\n---\n\n");
+  return yield* mergeGenerators(gens);
 }

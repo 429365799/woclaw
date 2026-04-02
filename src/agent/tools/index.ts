@@ -1,12 +1,12 @@
 import type { ToolDefinition } from "../models.js";
-import type { ToolProvider } from "./provider.js";
+import type { ToolProvider, ToolExecuteResult } from "./provider.js";
 import { bashToolDef, executeBash, type BashOptions } from "./bash.js";
 
-export type { ToolProvider, ToolEntry } from "./provider.js";
+export type { ToolProvider, ToolEntry, ToolExecuteResult, StreamingToolResult } from "./provider.js";
 
 export interface ToolRegistry {
   definitions: ToolDefinition[];
-  execute(name: string, args: Record<string, unknown>): Promise<string>;
+  execute(name: string, args: Record<string, unknown>): Promise<ToolExecuteResult>;
   shutdown(): Promise<void>;
 }
 
@@ -17,7 +17,7 @@ export async function createToolRegistry(
     if (p.init) await p.init();
   }
 
-  const tools = new Map<string, (args: Record<string, unknown>) => Promise<string>>();
+  const tools = new Map<string, (args: Record<string, unknown>) => Promise<ToolExecuteResult>>();
   const definitions: ToolDefinition[] = [];
 
   for (const provider of providers) {
@@ -29,7 +29,7 @@ export async function createToolRegistry(
 
   return {
     definitions,
-    async execute(name: string, args: Record<string, unknown>): Promise<string> {
+    async execute(name: string, args: Record<string, unknown>): Promise<ToolExecuteResult> {
       const handler = tools.get(name);
       if (!handler) return `Error: unknown tool "${name}"`;
       return handler(args);

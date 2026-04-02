@@ -16,12 +16,18 @@ import {
   type MemoryConfig,
 } from "./memory/index.js";
 
-export type RuntimeChunk =
+export type BaseRuntimeChunk =
   | { type: "text"; content: string }
   | { type: "thinking"; content: string }
   | { type: "tool_call"; name: string; arguments: string }
   | { type: "tool_result"; name: string; result: string }
   | { type: "usage"; inputTokens: number; outputTokens: number };
+
+export type RuntimeChunk =
+  | BaseRuntimeChunk
+  | { type: "subagent_start"; subAgentId: string; agentType: string; task: string }
+  | { type: "subagent_chunk"; subAgentId: string; chunk: BaseRuntimeChunk }
+  | { type: "subagent_done"; subAgentId: string; summary?: string };
 
 const MAX_TOOL_LOOPS = 100;
 const MAX_SAME_TOOL_RETRIES = 3;
@@ -36,6 +42,7 @@ export interface RuntimeOptions {
   allowedCommands?: string[];
   mcpInstructions?: Array<{ serverName: string; instructions: string }>;
   memory?: Partial<MemoryConfig>;
+  systemPromptOverride?: string;
 }
 
 export async function createAgentRuntime(
@@ -60,7 +67,7 @@ export async function createAgentRuntime(
 
   return {
     async *run(session: Session, signal?: AbortSignal): AsyncIterable<RuntimeChunk> {
-      const systemPrompt = await buildSystemPrompt(mcpInstructions, session.channel);
+      const systemPrompt = options?.systemPromptOverride ?? await buildSystemPrompt(mcpInstructions, session.channel);
       let loopCount = 0;
       const toolCallCounts = new Map<string, number>();
       let consecutiveFailures = 0;
@@ -116,7 +123,7 @@ export async function createAgentRuntime(
           yield { type: "tool_call", name: tc.name, arguments: tc.arguments };
         }
 
-        const toolResults = await Promise.all(
+        const toolExecutions = await Promise.all(
           pendingToolCalls.map(async (tc) => {
             let args: Record<string, unknown>;
             try {
@@ -132,24 +139,46 @@ export async function createAgentRuntime(
             const callCount = (toolCallCounts.get(toolKey) ?? 0) + 1;
             toolCallCounts.set(toolKey, callCount);
 
-            let result: string;
             let skipped = false;
             if (callCount > MAX_SAME_TOOL_RETRIES) {
-              result = `[已跳过] 完全相同的工具调用已执行 ${MAX_SAME_TOOL_RETRIES} 次且均失败，不再重试。请尝试其他方式或放弃该操作。`;
-              skipped = true;
-            } else if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-              result = `[已停止] 已连续失败 ${MAX_CONSECUTIVE_FAILURES} 次，停止继续尝试。请换一种方式或直接告知用户无法完成该操作。`;
-              skipped = true;
-            } else {
-              result = await runtimeTools.execute(tc.name, args);
+              return {
+                tc,
+                result: `[已跳过] 完全相同的工具调用已执行 ${MAX_SAME_TOOL_RETRIES} 次且均失败，不再重试。请尝试其他方式或放弃该操作。`,
+                gen: undefined as AsyncGenerator<unknown, string> | undefined,
+                skipped: true,
+              };
+            }
+            if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+              return {
+                tc,
+                result: `[已停止] 已连续失败 ${MAX_CONSECUTIVE_FAILURES} 次，停止继续尝试。请换一种方式或直接告知用户无法完成该操作。`,
+                gen: undefined as AsyncGenerator<unknown, string> | undefined,
+                skipped: true,
+              };
             }
 
-            return { tc, result, skipped };
+            const resultOrGen = await runtimeTools.execute(tc.name, args);
+            if (typeof resultOrGen === "string") {
+              return { tc, result: resultOrGen, gen: undefined as AsyncGenerator<unknown, string> | undefined, skipped };
+            }
+            return { tc, result: undefined as string | undefined, gen: resultOrGen, skipped };
           }),
         );
 
         let batchHadSkip = false;
-        for (const { tc, result, skipped } of toolResults) {
+        for (const { tc, result: immediateResult, gen, skipped } of toolExecutions) {
+          let result: string;
+          if (gen) {
+            let iterResult = await gen.next();
+            while (!iterResult.done) {
+              yield iterResult.value as RuntimeChunk;
+              iterResult = await gen.next();
+            }
+            result = iterResult.value;
+          } else {
+            result = immediateResult!;
+          }
+
           if (skipped) {
             batchHadSkip = true;
           } else {
@@ -188,7 +217,7 @@ function createRuntimeTools(
 
   return {
     definitions,
-    async execute(name: string, args: Record<string, unknown>): Promise<string> {
+    async execute(name: string, args: Record<string, unknown>) {
       if (name === recallMemoryToolDef.function.name) {
         return recallExec(args);
       }
@@ -258,9 +287,14 @@ function buildChannelCapabilities(channel: string): string {
         "\n## 客户端能力\n\n" +
         "当前用户通过 WebChat 访问，客户端支持以下富文本渲染：\n" +
         "- Markdown（标题、列表、代码块、表格等）\n" +
+        "- Markdown 图片（`![alt](/temp/filename.png)`）\n" +
         "- Mermaid 图表（流程图、时序图、甘特图、类图、状态图、饼图等）\n\n" +
         "当需要绘制流程图、架构图、时序图等可视化内容时，请优先使用 mermaid 语法。\n" +
-        "示例：\n```mermaid\nflowchart LR\n  A --> B --> C\n```"
+        "示例：\n```mermaid\nflowchart LR\n  A --> B --> C\n```\n\n" +
+        "### 截图展示\n\n" +
+        "`~/.woclaw/temp/` 目录下的文件可通过 `/temp/<filename>` URL 访问。\n" +
+        "当浏览器子 Agent 截图后，请在回复中使用 markdown 图片语法展示：\n" +
+        "`![截图](/temp/screenshot.png)`"
       );
     case "telegram":
       return (

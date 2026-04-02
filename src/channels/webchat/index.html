@@ -405,6 +405,53 @@
   .system-panel-hint {
     font-size: 11px; color: var(--text-muted); margin-top: 8px;
   }
+
+  /* ── subagent card ── */
+  .subagent-card {
+    align-self: flex-start; max-width: 85%;
+    border-radius: var(--radius); overflow: hidden;
+    border: 1px solid #2a3a2a; background: #0e150e;
+    cursor: pointer; transition: border-color 0.15s, background 0.15s;
+  }
+  .subagent-card:hover { border-color: #4a6a4a; background: #111a11; }
+  .subagent-card-header {
+    padding: 10px 14px;
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px;
+  }
+  .subagent-card-header .sa-type { color: #6abf6a; font-weight: 600; }
+  .subagent-card-header .sa-task { color: var(--text-muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .subagent-card-header .sa-status { font-size: 14px; flex-shrink: 0; }
+  .sa-spinner {
+    width: 14px; height: 14px; border: 2px solid #2a4a2a;
+    border-top-color: #6abf6a; border-radius: 50%;
+    animation: sa-spin 0.8s linear infinite; flex-shrink: 0;
+  }
+  @keyframes sa-spin { to { transform: rotate(360deg); } }
+
+  /* ── subagent detail modal ── */
+  .sa-panel {
+    width: 100%; max-width: 800px; max-height: 88vh;
+    display: flex; flex-direction: column;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: 0 16px 48px rgba(0,0,0,0.45);
+  }
+  .sa-panel-header {
+    flex-shrink: 0; padding: 14px 18px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .sa-panel-header h2 { font-size: 15px; font-weight: 600; color: #6abf6a; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sa-panel-header button {
+    border: none; padding: 6px 14px; border-radius: 6px; font-size: 13px;
+    cursor: pointer; font-weight: 500; background: var(--border); color: var(--text);
+  }
+  .sa-panel-header button:hover { filter: brightness(1.15); }
+  .sa-panel-body {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .sa-panel-body .msg { max-width: 100%; }
+  .sa-panel-body .cblock { max-width: 100%; }
 </style>
 </head>
 <body>
@@ -471,6 +518,16 @@
   </div>
 </div>
 
+<div id="sa-overlay" class="overlay" aria-hidden="true">
+  <div class="sa-panel" role="dialog" aria-labelledby="sa-panel-title">
+    <div class="sa-panel-header">
+      <h2 id="sa-panel-title"></h2>
+      <button type="button" id="sa-panel-close">关闭</button>
+    </div>
+    <div id="sa-panel-body" class="sa-panel-body"></div>
+  </div>
+</div>
+
 <div id="mermaid-fs-overlay" class="mermaid-fs-overlay" aria-hidden="true">
   <button type="button" class="mermaid-fs-close" id="mermaid-fs-close" aria-label="关闭全屏">×</button>
   <div class="mermaid-fs-toolbar" id="mermaid-fs-toolbar">
@@ -533,6 +590,7 @@ function ensureSessionState(sid) {
       currentAssistantEl: null,
       thinkingEl: null,
       currentThinkingBlock: null,
+      subAgents: new Map(),
     });
   }
   return sessions.get(sid);
@@ -896,8 +954,29 @@ function connect() {
         if (!state) return;
         if (isActive) {
           const result = data.params.result || '';
-          const { pre } = createCBlock('ctool', '→', `result`);
-          pre.textContent = result;
+          const imgMatch = result.match(/!\[([^\]]*)\]\(([^)]+)\)/);
+          if (imgMatch) {
+            const [fullMatch, alt, src] = imgMatch;
+            const wrapper = document.createElement('div');
+            wrapper.className = 'cblock ctool';
+            const img = document.createElement('img');
+            img.src = src;
+            img.alt = alt || 'screenshot';
+            img.style.cssText = 'max-width:100%;border-radius:8px;margin:8px 0;cursor:pointer;';
+            img.onclick = () => window.open(src, '_blank');
+            wrapper.appendChild(img);
+            const remaining = result.replace(fullMatch, '').trim();
+            if (remaining) {
+              const pre = document.createElement('pre');
+              pre.textContent = remaining;
+              wrapper.appendChild(pre);
+            }
+            messagesEl.appendChild(wrapper);
+            scrollToBottomIfPinned();
+          } else {
+            const { pre } = createCBlock('ctool', '→', `result`);
+            pre.textContent = result;
+          }
         }
       }
 
@@ -908,6 +987,61 @@ function connect() {
         state.tokens += input + output;
         if (isActive) {
           updateTokenDisplay(state.tokens);
+        }
+      }
+
+      if (data.method === 'subagent.start') {
+        if (!state) return;
+        const { subAgentId, type: saType, task } = data.params;
+        state.subAgents.set(subAgentId, { type: saType, task, status: 'running', chunks: [] });
+        if (isActive) {
+          hideThinking(state);
+          if (state.currentAssistantEl && !state.currentAssistantEl.textContent.trim()) {
+            state.currentAssistantEl.remove();
+          }
+          state.currentAssistantEl = null;
+          const card = document.createElement('div');
+          card.className = 'subagent-card';
+          card.dataset.subagentId = subAgentId;
+          card.dataset.sessionId = evtSessionId;
+          card.innerHTML = `<div class="subagent-card-header"><div class="sa-spinner"></div><span class="sa-type">${escapeHtml(saType)}</span><span class="sa-task">${escapeHtml(task)}</span><span class="sa-status"></span></div>`;
+          card.addEventListener('click', () => openSubAgentModal(evtSessionId, subAgentId));
+          messagesEl.appendChild(card);
+          scrollToBottomIfPinned();
+        }
+      }
+
+      if (data.method === 'subagent.thinking' || data.method === 'subagent.stream' ||
+          data.method === 'subagent.tool_call' || data.method === 'subagent.tool_result') {
+        if (!state) return;
+        const { subAgentId } = data.params;
+        const sa = state.subAgents.get(subAgentId);
+        if (!sa) return;
+        const chunk = { method: data.method };
+        if (data.method === 'subagent.thinking') chunk.delta = data.params.delta;
+        else if (data.method === 'subagent.stream') chunk.delta = data.params.delta;
+        else if (data.method === 'subagent.tool_call') { chunk.name = data.params.name; chunk.arguments = data.params.arguments; }
+        else if (data.method === 'subagent.tool_result') { chunk.name = data.params.name; chunk.result = data.params.result; }
+        sa.chunks.push(chunk);
+        if (activeSubAgentId === subAgentId) {
+          appendSubAgentChunkToModal(chunk);
+        }
+      }
+
+      if (data.method === 'subagent.done') {
+        if (!state) return;
+        const { subAgentId } = data.params;
+        const sa = state.subAgents.get(subAgentId);
+        if (sa) sa.status = 'done';
+        if (isActive) {
+          const card = messagesEl.querySelector(`.subagent-card[data-subagent-id="${subAgentId}"]`);
+          if (card) {
+            const spinner = card.querySelector('.sa-spinner');
+            if (spinner) spinner.replaceWith(Object.assign(document.createElement('span'), { textContent: '✅', style: 'font-size:14px;flex-shrink:0;' }));
+          }
+        }
+        if (activeSubAgentId === subAgentId) {
+          finalizeSubAgentModal();
         }
       }
 
@@ -1082,6 +1216,220 @@ systemCloseBtn.addEventListener('click', closeSystemOverlay);
 systemOverlay.addEventListener('click', (e) => {
   if (e.target === systemOverlay) closeSystemOverlay();
 });
+
+// ── subagent modal ──
+const saOverlay = document.getElementById('sa-overlay');
+const saPanelTitle = document.getElementById('sa-panel-title');
+const saPanelBody = document.getElementById('sa-panel-body');
+const saPanelClose = document.getElementById('sa-panel-close');
+let activeSubAgentId = null;
+
+function getSubAgentState(sessionState, subAgentId) {
+  return sessionState?.subAgents?.get(subAgentId);
+}
+
+function openSubAgentModal(sessionId, subAgentId) {
+  const state = sessions.get(sessionId);
+  const sa = getSubAgentState(state, subAgentId);
+  if (!sa) return;
+
+  activeSubAgentId = subAgentId;
+  saPanelTitle.textContent = `🤖 ${sa.type}: ${sa.task}`;
+  saPanelBody.innerHTML = '';
+
+  renderSubAgentChunksToContainer(saPanelBody, sa.chunks);
+
+  if (sa.status !== 'done') {
+    const cursor = document.createElement('div');
+    cursor.className = 'msg thinking-anim';
+    cursor.id = 'sa-modal-cursor';
+    cursor.innerHTML = '<span></span><span></span><span></span>';
+    saPanelBody.appendChild(cursor);
+  }
+
+  saOverlay.classList.add('open');
+  saOverlay.setAttribute('aria-hidden', 'false');
+  saPanelBody.scrollTop = saPanelBody.scrollHeight;
+}
+
+function closeSubAgentModal() {
+  activeSubAgentId = null;
+  saOverlay.classList.remove('open');
+  saOverlay.setAttribute('aria-hidden', 'true');
+}
+
+saPanelClose.addEventListener('click', closeSubAgentModal);
+saOverlay.addEventListener('click', (e) => {
+  if (e.target === saOverlay) closeSubAgentModal();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && activeSubAgentId) closeSubAgentModal();
+});
+
+function renderSubAgentChunksToContainer(container, chunks) {
+  let currentTextEl = null;
+  let currentThinkingEl = null;
+  let accText = '';
+
+  for (const c of chunks) {
+    if (c.method === 'subagent.thinking') {
+      if (!currentThinkingEl) {
+        currentThinkingEl = createSaCBlock(container, 'cthinking', '💭', '思考过程');
+      }
+      currentThinkingEl.pre.textContent += c.delta;
+    } else if (c.method === 'subagent.stream') {
+      currentThinkingEl = null;
+      accText += c.delta;
+      if (!currentTextEl) {
+        currentTextEl = document.createElement('div');
+        currentTextEl.className = 'msg assistant';
+        container.appendChild(currentTextEl);
+      }
+      currentTextEl.textContent = accText;
+    } else if (c.method === 'subagent.tool_call') {
+      currentThinkingEl = null;
+      if (currentTextEl && accText.trim()) {
+        currentTextEl.innerHTML = marked.parse(accText);
+        currentTextEl = null;
+        accText = '';
+      } else if (currentTextEl) {
+        currentTextEl.remove();
+        currentTextEl = null;
+        accText = '';
+      }
+      const { pre } = createSaCBlock(container, 'ctool', '⚙', `${c.name}()`);
+      pre.textContent = c.arguments || '';
+    } else if (c.method === 'subagent.tool_result') {
+      const result = c.result || '';
+      const imgMatch = result.match(/!\[([^\]]*)\]\(([^)]+)\)/);
+      if (imgMatch) {
+        const [fullMatch, alt, src] = imgMatch;
+        const wrapper = document.createElement('div');
+        wrapper.className = 'cblock ctool';
+        const img = document.createElement('img');
+        img.src = src;
+        img.alt = alt || 'screenshot';
+        img.style.cssText = 'max-width:100%;border-radius:8px;margin:8px 0;cursor:pointer;';
+        img.onclick = () => window.open(src, '_blank');
+        wrapper.appendChild(img);
+        const remaining = result.replace(fullMatch, '').trim();
+        if (remaining) {
+          const pre = document.createElement('pre');
+          pre.textContent = remaining;
+          wrapper.appendChild(pre);
+        }
+        container.appendChild(wrapper);
+      } else {
+        const { pre } = createSaCBlock(container, 'ctool', '→', 'result');
+        pre.textContent = result;
+      }
+    }
+  }
+
+  if (currentTextEl && accText.trim()) {
+    currentTextEl.innerHTML = marked.parse(accText);
+  }
+}
+
+function createSaCBlock(container, type, icon, title) {
+  const el = document.createElement('div');
+  el.className = `cblock ${type}`;
+  const header = document.createElement('div');
+  header.className = 'cblock-header';
+  header.innerHTML = `<span>${icon}</span><span>${title}</span><span class="cblock-arrow">▶</span>`;
+  header.addEventListener('click', () => el.classList.toggle('open'));
+  const body = document.createElement('div');
+  body.className = 'cblock-body';
+  const pre = document.createElement('pre');
+  body.appendChild(pre);
+  el.appendChild(header);
+  el.appendChild(body);
+  container.appendChild(el);
+  return { el, pre };
+}
+
+function appendSubAgentChunkToModal(chunk) {
+  const cursor = document.getElementById('sa-modal-cursor');
+
+  if (chunk.method === 'subagent.thinking') {
+    let thinkBlock = saPanelBody.querySelector('.sa-modal-thinking-active');
+    if (!thinkBlock) {
+      const b = createSaCBlock(saPanelBody, 'cthinking', '💭', '思考过程');
+      b.el.classList.add('sa-modal-thinking-active');
+      if (cursor) saPanelBody.insertBefore(b.el, cursor);
+      thinkBlock = b.el;
+    }
+    thinkBlock.querySelector('pre').textContent += chunk.delta;
+  } else if (chunk.method === 'subagent.stream') {
+    saPanelBody.querySelectorAll('.sa-modal-thinking-active').forEach(el => el.classList.remove('sa-modal-thinking-active'));
+    let textEl = saPanelBody.querySelector('.sa-modal-text-active');
+    if (!textEl) {
+      textEl = document.createElement('div');
+      textEl.className = 'msg assistant streaming sa-modal-text-active';
+      if (cursor) saPanelBody.insertBefore(textEl, cursor);
+      else saPanelBody.appendChild(textEl);
+    }
+    textEl.textContent += chunk.delta;
+  } else if (chunk.method === 'subagent.tool_call') {
+    saPanelBody.querySelectorAll('.sa-modal-thinking-active').forEach(el => el.classList.remove('sa-modal-thinking-active'));
+    const activeText = saPanelBody.querySelector('.sa-modal-text-active');
+    if (activeText) {
+      const text = activeText.textContent.trim();
+      if (text) {
+        activeText.classList.remove('streaming', 'sa-modal-text-active');
+        activeText.innerHTML = marked.parse(text);
+      } else {
+        activeText.remove();
+      }
+    }
+    const b = createSaCBlock(saPanelBody, 'ctool', '⚙', `${chunk.name}()`);
+    b.pre.textContent = chunk.arguments || '';
+    if (cursor) saPanelBody.insertBefore(b.el, cursor);
+  } else if (chunk.method === 'subagent.tool_result') {
+    const result = chunk.result || '';
+    const imgMatch = result.match(/!\[([^\]]*)\]\(([^)]+)\)/);
+    if (imgMatch) {
+      const [fullMatch, alt, src] = imgMatch;
+      const wrapper = document.createElement('div');
+      wrapper.className = 'cblock ctool';
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = alt || 'screenshot';
+      img.style.cssText = 'max-width:100%;border-radius:8px;margin:8px 0;cursor:pointer;';
+      img.onclick = () => window.open(src, '_blank');
+      wrapper.appendChild(img);
+      const remaining = result.replace(fullMatch, '').trim();
+      if (remaining) {
+        const pre = document.createElement('pre');
+        pre.textContent = remaining;
+        wrapper.appendChild(pre);
+      }
+      if (cursor) saPanelBody.insertBefore(wrapper, cursor);
+      else saPanelBody.appendChild(wrapper);
+    } else {
+      const b = createSaCBlock(saPanelBody, 'ctool', '→', 'result');
+      b.pre.textContent = result;
+      if (cursor) saPanelBody.insertBefore(b.el, cursor);
+    }
+  }
+
+  saPanelBody.scrollTop = saPanelBody.scrollHeight;
+}
+
+function finalizeSubAgentModal() {
+  const cursor = document.getElementById('sa-modal-cursor');
+  if (cursor) cursor.remove();
+  const activeText = saPanelBody.querySelector('.sa-modal-text-active');
+  if (activeText) {
+    const text = activeText.textContent.trim();
+    if (text) {
+      activeText.classList.remove('streaming', 'sa-modal-text-active');
+      activeText.innerHTML = marked.parse(text);
+    } else {
+      activeText.remove();
+    }
+  }
+}
 
 // ── mermaid rendering ──
 let mermaidReady = false;
